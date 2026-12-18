@@ -1,0 +1,64 @@
+schema: spec-driven
+
+context: |
+  Project: dispatchguard. See openspec/project.md for the full reference, docs/PRD.md for requirements
+  (FR-xxx IDs), and AGENTS.md for the non-negotiable invariants. If a proposal conflicts with the PRD or
+  an invariant, stop and raise it; do not resolve it silently.
+  Product: an embeddable, framework-neutral execution safety layer for AI agent tool calls. It
+  standardizes authorization, execution, outcome certainty, replay safety, contract integrity, and audit
+  across MCP tools, Python functions, and (later) fixed HTTP APIs.
+  Architecture: Rust core crate (dispatchguard-core: synchronous, no async runtime, forbid unsafe code)
+  -> PyO3 binding crate (dispatchguard-py, module dispatchguard._native: thin conversion, GIL release,
+  panic containment) -> Python package (dispatchguard: public API, asyncio, executors, adapters,
+  one framework integration). A pure-Python reference implementation lives in reference/ for test
+  vectors and benchmark baseline only and is never shipped.
+  Dependency direction: Python layer and adapters may depend on the bindings; bindings may depend on the
+  core; the core must not depend on bindings, Python, adapters, or any async runtime. Execution semantics
+  (states, retry decisions, hashing, guard, approval, journal) live only in the core.
+  Domain: execution contracts, effect classes, execution states (including UNKNOWN_AFTER_DISPATCH),
+  retry decisions, unresolved-action guard, write-ahead journal, DispatchPermit, approvals, three-part
+  contract hashing (RFC 8785), drift policies, audit events, MCP 2026-07-28 stateless HTTP adapter.
+  Priorities: P0 for v1 (see PRD section 4). P1 and P2 features must not be proposed until P0 is complete.
+  Workflow: OpenSpec v1.0 artifact workflow; use CLI status and instruction output instead of assuming
+  artifact paths.
+
+rules:
+  proposal:
+    - Must use grill-me skill to validate unclear, risky, security-sensitive, FFI-related, adapter-related, or externally visible API requirements before proceeding.
+    - "Must state the user-visible outcome, non-goals, affected layers (core, bindings, Python API, adapters, integrations, reference implementation), the PRD requirement IDs (FR-xxx) covered, and primary risks."
+    - Must link to relevant project context in openspec/project.md and to the PRD sections involved.
+    - "Must list which AGENTS.md invariants the change touches and how each is preserved."
+    - Must assess ADR impact for every proposal and identify each material decision on execution states or transitions, retry semantics, journal schema or durability, hashing or canonicalization format, approval token format, FFI boundary or error mapping, DispatchPermit semantics, MCP spec version or error-code mapping, dependency additions, wheel platform matrix, Python or Rust version policy, and public API surface.
+    - "If no ADR is required, must explicitly state `ADR impact: none` with a brief reason."
+    - Must not propose P1 or P2 scope (HTTP adapter, MRTR, Tasks reconciliation, shared journals, standalone service, other-language bindings) unless the user explicitly reprioritizes it.
+    - Must not claim or imply exactly-once execution, remote rollback on cancellation, multi-replica deduplication, or prompt-injection protection.
+
+  design:
+    - Must use grill-me skill to pressure-test the design when decisions are risky, broad, or irreversible.
+    - "Must use c4-architecture skill for container or component diagrams when the change crosses the core/bindings/Python boundary, adds an adapter, or changes the journal or MCP transport."
+    - "Must use architecture-decision-records skill to create or validate ADRs for irreversible or high-impact decisions."
+    - "Must preserve dependency direction: Python depends on bindings, bindings on core; the core depends on neither. Business semantics must not be reimplemented in Python or in the binding crate."
+    - Must keep the core synchronous and runtime-agnostic, free of unsafe code, and free of panics on input-dependent paths (typed errors only).
+    - "Must define the FFI behavior for the change: what crosses the boundary, GIL handling, event-loop impact for any disk I/O, typed error mapping, and panic behavior before and after DISPATCHING."
+    - "For any adapter change, must include or update the adapter evidence table (observable transport event to execution state) and verify MCP error codes against the 2026-07-28 spec text; unlisted codes are treated as unknown."
+    - Must reference every required accepted ADR and must not defer proposal-level ADR creation to implementation tasks.
+    - A change with required ADRs is not apply-ready until the user has approved them and the ADR files and index are updated.
+
+  specs:
+    - Must use gherkin-authoring skill to write executable business-facing specifications.
+    - Must use grill-me skill to review specifications for completeness, edge cases, and missing failure modes when behavior is complex or externally visible.
+    - "Must include scenarios for each touched invariant: unknown outcome never becomes failure; DISPATCHING journaled before dispatch and fail-closed if the write fails; no replay of ambiguous effectful calls and unresolved-action blocking until resolve(); unclassified tools treated as effectful; isError maps to FAILED_REPORTED; authorization deny-by-default immediately before dispatch; adapters cannot dispatch without a DispatchPermit."
+    - "Must include security and data scenarios when relevant: approval token replay, modified arguments, expiry, and cross-tenant or cross-principal use; canary secrets absent from audit events, journal rows, logs, and errors; tenant isolation of journal records; deterministic hashes across key order and platforms."
+    - "Must include failure and recovery scenarios when relevant: process kill after DISPATCHING then restart recovers to UNKNOWN_AFTER_DISPATCH; journal disk full or locked; injected panic before and after DISPATCHING; deadline and cancellation before and after dispatch; bounded queue overload; output over limit is withheld, not truncated."
+    - Scenarios must assert that the adapter or target invocation count is zero for every denied, invalid, awaiting-approval, or guard-blocked case.
+
+  tasks:
+    - Must use openspec-apply-change skill when implementing tasks.
+    - "Must reference any ADRs, C4 diagrams, Gherkin specs, and PRD requirement IDs created or identified in earlier phases."
+    - Each task must map to a single file or a tightly scoped change.
+    - "Tasks that cross core, bindings, Python, or adapter boundaries must state the boundary being crossed and why."
+    - "Must add or update tests for changed behavior: Rust unit and property tests, fault-injection and conformance tests, FFI tests, and Python tests as applicable. Fuzz targets are required for canonicalization and JSON parsing changes."
+    - "Must include verification tasks that run cargo fmt --check, cargo clippy -D warnings, cargo test --workspace, cargo deny and cargo audit, maturin develop, and pytest, and must not weaken or delete existing fault-injection tests to make a change pass."
+    - Must not add dependencies without a justification task; look up current versions with cargo or pip tooling rather than hardcoding from memory.
+    - Must follow the build order in AGENTS.md section 12 and must not schedule later-stage work before earlier stages are complete.
+    - Must not include creating proposal-level ADRs as an implementation task; required ADRs must already exist before apply.

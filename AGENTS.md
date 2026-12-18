@@ -17,6 +17,18 @@ Python functions, later fixed HTTP APIs).
 The source of truth for requirements is `docs/PRD.md`. If code and PRD disagree, stop and ask; do not
 silently pick one. Do not invent requirements.
 
+Source hierarchy: the final PRD governs product requirements and validation thresholds; this file governs
+engineering invariants; `openspec/project.md` records technical context; `openspec/config.yaml` governs
+the specification workflow; approved ADRs record material architectural decisions; approved OpenSpec specs
+record behavior. If an authoritative file is missing or these sources conflict, report it and pause the
+affected decision. Do not reconstruct a missing source silently or let scaffold code override it.
+
+Before implementation, use OpenSpec exploration to inspect existing specs and changes, then obtain approval
+for a scoped proposal. Use `grill-me` for unresolved material decisions, ADRs for high-impact choices,
+`c4-architecture` for cross-boundary design, and `gherkin-authoring` for behavioral acceptance criteria.
+Preserve existing user changes; do not stage, commit, push, or alter OpenSpec workflow configuration without
+authorization. Keep the PRD frozen unless the user explicitly authorizes a revision.
+
 ## 2. Non-negotiable invariants
 
 These are the product. Violating one is a bug even if all tests pass. Every change must preserve them,
