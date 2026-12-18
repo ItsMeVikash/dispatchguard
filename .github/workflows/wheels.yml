@@ -23,6 +23,8 @@ jobs:
         with:
           python-version: '3.11'
       - uses: dtolnay/rust-toolchain@stable
+      - name: Check Rust canonical JSON vectors
+        run: cargo test -p dispatchguard-core --test canonical_json
       - name: Build wheel
         uses: PyO3/maturin-action@v1
         with:
@@ -35,11 +37,11 @@ jobs:
         run: |
           python -m venv wheel-test
           if [[ "$RUNNER_OS" == "Windows" ]]; then
-            wheel-test/Scripts/python -m pip install pytest
+            wheel-test/Scripts/python -m pip install pytest rfc8785==0.1.4
             wheel-test/Scripts/python -m pip install dist/*.whl
-            wheel-test/Scripts/python -m pytest tests/ffi -q
+            wheel-test/Scripts/python -m pytest tests/ffi tests/conformance/test_canonical_json.py -q
           else
-            wheel-test/bin/python -m pip install pytest
+            wheel-test/bin/python -m pip install pytest rfc8785==0.1.4
             wheel-test/bin/python -m pip install dist/*.whl
-            wheel-test/bin/python -m pytest tests/ffi -q
+            wheel-test/bin/python -m pytest tests/ffi tests/conformance/test_canonical_json.py -q
           fi

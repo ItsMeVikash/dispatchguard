@@ -1,0 +1,23 @@
+{
+  "source": "RFC 8785 sections 3.2.2 and 3.2.3, plus DispatchGuard strict-input edge cases",
+  "accepted": [
+    {"name": "object-order", "input": " { \"b\" : 2, \"a\" : 1 } ", "canonical": "{\"a\":1,\"b\":2}"},
+    {"name": "rfc-numbers-within-strict-range", "input": "[333333333.33333329,4.50,2e-3,0.000000000000000000000000001]", "canonical": "[333333333.3333333,4.5,0.002,1e-27]"},
+    {"name": "utf16-order", "input": "{\"\":1,\"𐀀\":2}", "canonical": "{\"𐀀\":2,\"\":1}"},
+    {"name": "nested", "input": "{\"z\":[{\"b\":1,\"a\":2},3],\"a\":true}", "canonical": "{\"a\":true,\"z\":[{\"a\":2,\"b\":1},3]}"},
+    {"name": "negative-zero", "input": "[-0,-0.0,0.0]", "canonical": "[0,0,0]"},
+    {"name": "safe-integer", "input": "[9007199254740991,\"9007199254740992\"]", "canonical": "[9007199254740991,\"9007199254740992\"]"},
+    {"name": "string-escapes", "input": "[\"\\u20ac\",\"\\u000f\",\"\\/\"]", "canonical": "[\"€\",\"\\u000f\",\"/\"]"}
+  ],
+  "rejected": [
+    {"name": "duplicate-top", "input": "{\"a\":1,\"a\":2}"},
+    {"name": "duplicate-nested", "input": "{\"x\":{\"a\":1,\"a\":2}}"},
+    {"name": "unsafe-positive", "input": "9007199254740992"},
+    {"name": "unsafe-negative", "input": "-9007199254740992"},
+    {"name": "unsafe-floating-integer", "input": "9007199254740992.0"},
+    {"name": "nonfinite-token", "input": "NaN"},
+    {"name": "overflow-exponent", "input": "1e400"},
+    {"name": "rfc-large-integral-exponent", "input": "1E30"},
+    {"name": "unpaired-surrogate", "input": "\"\\ud800\""}
+  ]
+}

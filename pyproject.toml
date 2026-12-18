@@ -8,6 +8,9 @@ version = "0.1.0"
 description = "Execution safety boundary for AI agent tool calls"
 requires-python = ">=3.11"
 
+[project.optional-dependencies]
+test = ["rfc8785==0.1.4"]
+
 [tool.maturin]
 manifest-path = "crates/dispatchguard-py/Cargo.toml"
 python-source = "python"

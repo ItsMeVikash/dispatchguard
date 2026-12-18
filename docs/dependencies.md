@@ -6,6 +6,7 @@ The workspace is pinned to Rust 1.100 as the initial toolchain floor. Dependency
 | --- | --- | --- |
 | `rusqlite` | Local durable SQLite journal, using bundled SQLite | MIT |
 | `serde_json` | Strict JSON input boundary | MIT OR Apache-2.0 |
+| `serde_json_canonicalizer` | RFC 8785 bytes after strict admission; `ryu-js` is its only new transitive dependency | MIT (`ryu-js`: Apache-2.0 OR BSL-1.0, resolved under Apache-2.0) |
 | `thiserror` | Typed core errors | MIT OR Apache-2.0 |
 | `hmac`, `sha2` | Keyed argument and guard correlation | MIT OR Apache-2.0 |
 | `zeroize` | Clearing key material in Rust memory | Apache-2.0 OR MIT |
@@ -15,6 +16,8 @@ The workspace is pinned to Rust 1.100 as the initial toolchain floor. Dependency
 | `tempfile` (test only) | Isolated SQLite journal tests | MIT OR Apache-2.0 |
 
 Versions were checked with `cargo search` and `cargo info` on 2026-12-17 and resolved into `Cargo.lock` by `cargo check`. `cargo deny check && cargo audit` passed locally on 2026-12-17. The [deny policy](../deny.toml) permits Apache-2.0-compatible dependency licenses; unpublished local crates are excluded because the project owner has not selected a release license. No dependency is permitted to weaken the PRD's security invariants.
+
+For FR-012's canonicalization slice, `serde_json_canonicalizer` 0.4.1 was selected on 2026-12-18 using `cargo info` and `cargo add`. Its only new transitive dependency is `ryu-js` 1.0.4 (declared Rust floor 1.71); the selected crates build under the workspace Rust 1.100 floor. The core owns strict JSON admission and exposes its own redacted API. The independent pure-Python `rfc8785` 0.1.4 package (Apache-2.0) is used by `reference/` for tests only and is not a runtime dependency or part of wheels. Shared fixed vectors check both implementations against RFC 8785 output.
 
 Python 3.11 is the package minimum established by [ADR-0007](adr/0007-python-and-rust-version-policy.md) from the official MCP SDK metadata. The first claimed wheel targets are in [ADR-0008](adr/0008-first-wheel-matrix.md); a platform is supported only after CI build, clean-install, and FFI integration evidence.
 

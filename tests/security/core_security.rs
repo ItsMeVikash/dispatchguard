@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use dispatchguard_core::canonical::{CanonicalizationError, canonicalize_strict_json};
 use dispatchguard_core::policy::{InvocationContext, ToolRegistration};
 use dispatchguard_core::runtime::{Runtime, RuntimeError};
 use dispatchguard_core::state::{Effect, ExecutionState, FailureSemantics, TenantId, ToolId};
@@ -24,6 +25,34 @@ fn context(principal: &str) -> InvocationContext {
         agent_id: "agent".to_owned(),
         tenant_id: TenantId("tenant".to_owned()),
     }
+}
+
+#[test]
+fn canonicalization_error_redacts_invalid_secret_input() {
+    let canary = "SECRET_CANARY_1047";
+    let input = format!("{{\"secret\":\"{canary}\",\"secret\":0}}");
+    let error = canonicalize_strict_json(input.as_bytes()).unwrap_err();
+    assert_eq!(error, CanonicalizationError::InvalidInput);
+    assert!(!error.to_string().contains(canary));
+    assert!(!format!("{error:?}").contains(canary));
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("journal.sqlite");
+    let runtime = runtime(&path);
+    assert!(matches!(
+        runtime.begin(
+            &ToolId("tool".to_owned()),
+            input.as_bytes(),
+            "scope",
+            &context("alice"),
+        ),
+        Err(RuntimeError::InvalidInvocation)
+    ));
+    let connection = Connection::open(path).unwrap();
+    let count: i64 = connection
+        .query_row("SELECT COUNT(*) FROM invocations", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(count, 0);
 }
 
 #[test]
