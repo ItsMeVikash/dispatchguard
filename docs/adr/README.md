@@ -1,0 +1,12 @@
+# Architecture Decision Records
+
+| ADR | Title | Status | Date |
+| --- | --- | --- | --- |
+| [0001](0001-sqlite-dispatch-durability-and-recovery.md) | SQLite dispatch durability and recovery | accepted | 2026-12-17 |
+| [0002](0002-core-state-transitions.md) | Core state transitions and outcome certainty | accepted | 2026-12-17 |
+| [0003](0003-dispatch-permit-consumption.md) | Dispatch permit consumption | accepted | 2026-12-17 |
+| [0004](0004-minimal-policy-and-unresolved-action-guard.md) | Minimal policy and unresolved-action guard | accepted | 2026-12-17 |
+| [0005](0005-ffi-errors-panics-and-gil.md) | FFI errors, panics, and GIL handling | accepted | 2026-12-17 |
+| [0006](0006-async-python-invocation-api.md) | Async Python invocation API | accepted | 2026-12-17 |
+| [0007](0007-python-and-rust-version-policy.md) | Python and Rust version policy | accepted | 2026-12-17 |
+| [0008](0008-first-wheel-matrix.md) | First wheel matrix | accepted | 2026-12-17 |

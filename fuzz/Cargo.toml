@@ -1,0 +1,21 @@
+[package]
+name = "dispatchguard-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+dispatchguard-core = { path = "../crates/dispatchguard-core" }
+libfuzzer-sys = "0.4.13"
+
+[[bin]]
+name = "strict_json"
+path = "fuzz_targets/strict_json.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]

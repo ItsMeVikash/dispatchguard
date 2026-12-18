@@ -1,1 +1,12 @@
 /target
+/fuzz/target
+/fuzz/artifacts
+/.venv/
+/.venv-pip/
+/__pycache__/
+**/__pycache__/
+*.py[cod]
+*.so
+/.codex/
+/openspec
+AGENTS.md

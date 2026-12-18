@@ -1,0 +1,14 @@
+[build-system]
+requires = ["maturin>=1.16,<2"]
+build-backend = "maturin"
+
+[project]
+name = "dispatchguard"
+version = "0.1.0"
+description = "Execution safety boundary for AI agent tool calls"
+requires-python = ">=3.11"
+
+[tool.maturin]
+manifest-path = "crates/dispatchguard-py/Cargo.toml"
+python-source = "python"
+module-name = "dispatchguard._native"

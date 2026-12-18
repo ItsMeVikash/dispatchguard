@@ -1,0 +1,111 @@
+use std::collections::HashSet;
+
+use dispatchguard_core::policy::{InvocationContext, ToolRegistration};
+use dispatchguard_core::runtime::{Runtime, RuntimeError};
+use dispatchguard_core::state::{Effect, ExecutionState, FailureSemantics, TenantId, ToolId};
+use rusqlite::Connection;
+
+fn runtime(path: &std::path::Path) -> Runtime {
+    let runtime = Runtime::open(path, "key-1".to_owned(), vec![7; 32], HashSet::new()).unwrap();
+    runtime
+        .register(ToolRegistration {
+            tool_id: ToolId("tool".to_owned()),
+            effect: Effect::Unknown,
+            failure_semantics: FailureSemantics::Unknown,
+            allowed_principals: HashSet::from(["alice".to_owned()]),
+        })
+        .unwrap();
+    runtime
+}
+
+fn context(principal: &str) -> InvocationContext {
+    InvocationContext {
+        principal_id: principal.to_owned(),
+        agent_id: "agent".to_owned(),
+        tenant_id: TenantId("tenant".to_owned()),
+    }
+}
+
+#[test]
+fn denied_call_does_not_get_a_permit_or_journal_dispatch() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("journal.sqlite");
+    let runtime = runtime(&path);
+    let result = runtime.begin(
+        &ToolId("tool".to_owned()),
+        br#"{"value":1}"#,
+        "scope",
+        &context("bob"),
+    );
+    assert!(matches!(result, Err(RuntimeError::Denied)));
+    let connection = Connection::open(path).unwrap();
+    let count: i64 = connection
+        .query_row("SELECT COUNT(*) FROM invocations", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(count, 0);
+}
+
+#[test]
+fn canary_arguments_and_scope_do_not_enter_journal_rows() {
+    let canary = "SECRET_CANARY_1047";
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("journal.sqlite");
+    let runtime = runtime(&path);
+    let permit = runtime
+        .begin(
+            &ToolId("tool".to_owned()),
+            format!("{{\"secret\":\"{canary}\"}}").as_bytes(),
+            canary,
+            &context("alice"),
+        )
+        .unwrap();
+    runtime.consume_permit(&permit).unwrap();
+    let result = runtime
+        .finalize(&permit, ExecutionState::UnknownAfterDispatch)
+        .unwrap();
+    assert!(!format!("{:?}", result.audit_event).contains(canary));
+    let connection = Connection::open(path).unwrap();
+    let row: String = connection
+        .query_row(
+            "SELECT invocation_id || tenant_id || tool_id || hmac_key_id || state ||
+             hex(scope_hmac) || hex(arguments_hmac) FROM invocations LIMIT 1",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(!row.contains(canary));
+}
+
+#[test]
+fn failed_final_write_reports_unknown_and_recovery_blocks_replay() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("journal.sqlite");
+    let active = runtime(&path);
+    let permit = active
+        .begin(
+            &ToolId("tool".to_owned()),
+            br#"{"value":1}"#,
+            "scope",
+            &context("alice"),
+        )
+        .unwrap();
+    active.consume_permit(&permit).unwrap();
+    let locker = Connection::open(&path).unwrap();
+    locker.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let result = active.finalize(&permit, ExecutionState::Succeeded).unwrap();
+    assert_eq!(result.state, ExecutionState::UnknownAfterDispatch);
+    assert!(result.unknown);
+    assert_eq!(result.retry_decision.as_db_str(), "DENY_RETRY");
+    locker.execute_batch("ROLLBACK").unwrap();
+    drop(active);
+    let recovered = runtime(&path);
+    assert!(matches!(
+        recovered.begin(
+            &ToolId("tool".to_owned()),
+            br#"{"value":2}"#,
+            "scope",
+            &context("alice"),
+        ),
+        Err(RuntimeError::UnresolvedPriorAction)
+    ));
+}
