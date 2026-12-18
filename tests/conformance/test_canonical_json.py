@@ -7,7 +7,7 @@ import pytest
 
 from reference.canonical import canonicalize_strict_json
 
-VECTORS = json.loads((Path(__file__).parent / "vectors/canonical_json.json").read_text())
+VECTORS = json.loads((Path(__file__).parent / "vectors/canonical_json.json").read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize("vector", VECTORS["accepted"], ids=lambda vector: vector["name"])
