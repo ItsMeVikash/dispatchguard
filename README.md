@@ -4,7 +4,7 @@ DispatchGuard is an embeddable execution safety layer for AI agent tool calls. T
 
 The implemented slice validates strict JSON, checks a trusted principal allowlist, durably records `DISPATCHING` before allowing a callable to start, and issues a single-use permit. An ambiguous effectful result stays `UNKNOWN_AFTER_DISPATCH`; an unresolved action blocks the same tenant, tool, and scope until an authorized host resolves it. Audit events contain metadata and HMACs rather than raw arguments or results.
 
-**Status:** the walking-skeleton implementation is complete and its technical Gate D threshold is met. Product Gates A and B still require external evidence. This slice does not yet include contract hashing, approvals, MCP or framework adapters, deadlines, or output limits. Do not use this repository for production tool execution.
+**Status:** the walking-skeleton implementation is complete and its technical Gate D threshold is met. Gates A and B were retired by the project owner; Gates C and E have not been evaluated. This slice does not yet include contract hashing, approvals, MCP or framework adapters, deadlines, or output limits. Do not use this repository for production tool execution.
 
 ## Local development
 

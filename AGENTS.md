@@ -188,6 +188,7 @@ capabilities; an unexpected input-required result maps to `FAILED_REPORTED` with
 7. One framework adapter.
 8. Packaging, docs, benchmarks (including Python reference baseline).
 
-Product validation gates (PRD section 19) run in parallel with step 1. Do not add P1/P2 features
+Gate D (PRD section 19) runs alongside step 1; Gates C and E require later external integration evidence.
+Gates A and B were retired by the project owner and do not block the build order. Do not add P1/P2 features
 (HTTP adapter, MRTR support, Tasks reconciliation, shared journals, standalone gateway, other-language
 bindings) until P0 is complete.

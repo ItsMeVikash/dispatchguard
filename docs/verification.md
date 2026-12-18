@@ -1,6 +1,6 @@
 # Walking-skeleton OpenSpec verification
 
-Verified on 2026-12-18 against the approved proposal, design, and three delta specs. `openspec validate walking-skeleton --strict` passed.
+Verified on 2026-12-18 against the approved proposal, design, and three delta specs. `openspec validate walking-skeleton --strict` passed. This report predates the owner's retirement of Gates A and B later that day; the current gate policy is in PRD v1.2 and `docs/validation.md`.
 
 | Dimension | Status |
 | --- | --- |
@@ -18,10 +18,10 @@ Verified on 2026-12-18 against the approved proposal, design, and three delta sp
 | Python callable and native boundary | `python/dispatchguard/runtime.py`, `adapters/callable.py`, PyO3 binding | `tests/ffi/`, `tests/conformance/`; feature-gated panic injection test |
 | Wheel and gate reporting | `.github/workflows/wheels.yml`, `README.md`, `docs/validation.md` | Local macOS arm64 release wheel build and clean FFI smoke; [all three PR wheel jobs](https://github.com/ItsMeVikash/dispatchguard/actions/runs/50228245387) passed build, clean installation, and FFI tests |
 
-The implementation provides the documented walking-skeleton scenarios. The three wheel targets in `docs/validation.md` now have green CI evidence, and Gate D's walking-skeleton threshold is met. Gates A and B remain unpassed.
+The implementation provides the documented walking-skeleton scenarios. The three wheel targets in `docs/validation.md` have green CI evidence, and Gate D's walking-skeleton threshold is met. Gates A and B were unpassed at the time of this review and have since been retired.
 
-## Remaining product validation
+## Current product validation
 
-- Gate A needs production-agent engineer interviews and incident evidence; Gate B needs the PRD's hands-on comparison. Their thresholds and missing evidence are recorded in `docs/validation.md`.
+- Gate C needs three independent integrations and Gate E needs form-preference evidence from those participants. Their thresholds and missing evidence are recorded in `docs/validation.md`.
 
-There are no remaining implementation checklist items. This verification does not substitute for Gates A and B or authorize presenting the project as a validated product release.
+There are no remaining walking-skeleton implementation checklist items. This verification does not satisfy Gates C or E or authorize presenting the project as a validated product release.

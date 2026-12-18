@@ -1,12 +1,12 @@
  Tool Execution Contract Runtime
  Technical Product Requirements Document (PRD)
 
- Version                      1.1 (Final) - Rust core
+ Version                      1.2 (Owner revision) - Rust core
 
- Date                         17 December 2026
+ Date                         18 December 2026
 
- Status                       Final specification. Scope and design are frozen for implementation. The go/no-go validation gates in
-                              Section 19 are the first project phase; they have not yet been run, so no claim here is customer-validated.
+ Status                       Owner-approved revision. P0 requirements and execution invariants remain in force. Gates A and B
+                              are retired; Section 19 retains Gates C, D, and E. No customer-validation claim is made.
 
  Category                     Embeddable, framework-neutral execution safety layer for AI agent tool calls (Rust core, Python API)
 
@@ -45,8 +45,8 @@
   • (c) replay prevention that holds even when the model re-plans (unresolved-action guard plus a framework
      adapter);
   • (d) a published conformance and fault-injection suite that any adapter must pass.
- If Gate B shows an existing project covers (a)-(d) acceptably, the correct outcome is to contribute upstream rather
- than ship a competing library.
+ If later evidence shows an existing project covers (a)-(d) acceptably, prefer contributing upstream rather than
+ claiming differentiation that has not been demonstrated.
 
  1.4 Decision: Rust core, and what it does and does not buy
  The core is implemented in Rust and shipped to Python as a native extension. Reasons: (1) memory safety in a
@@ -60,7 +60,7 @@
 
 
 
-Tool Execution Contract Runtime - PRD v1.1 - Final                                                                                    Page 1
+Tool Execution Contract Runtime - PRD v1.2 - Owner revision                                                                                    Page 1
  GIL release, cancellation, and panics must be handled, and a two-language contributor barrier. The MCP client
  remains the official Python SDK; a Rust MCP client is not built. The Rust MCP SDK (reported as beta at the
  2026-07-28 release; recheck) is considered only for the P2 standalone service.
@@ -129,7 +129,7 @@ Tool Execution Contract Runtime - PRD v1.1 - Final                              
  5.1 ToolContract (trusted, developer-owned)
 
 
-Tool Execution Contract Runtime - PRD v1.1 - Final                                                                                       Page 2
+Tool Execution Contract Runtime - PRD v1.2 - Owner revision                                                                                       Page 2
  Fields: id, name, source_type, source_id, input_schema (JSON Schema 2020-12), output_schema, description, title,
  annotations, effect, failure_semantics, idempotency, retry_policy, scope_key_fn, contract_version,
  server_structural_hash, server_semantic_hash, local_contract_hash, max_execution_time, max_output_bytes,
@@ -203,7 +203,7 @@ Tool Execution Contract Runtime - PRD v1.1 - Final                              
 
 
 
-Tool Execution Contract Runtime - PRD v1.1 - Final                                                                                      Page 3
+Tool Execution Contract Runtime - PRD v1.2 - Owner revision                                                                                      Page 3
  State                                               Terminal    Meaning
 
  CANCELLED_PRE_DISPATCH                              yes         Cancelled before DISPATCHING.
@@ -277,7 +277,7 @@ Tool Execution Contract Runtime - PRD v1.1 - Final                              
 
 
 
-Tool Execution Contract Runtime - PRD v1.1 - Final                                                                                   Page 4
+Tool Execution Contract Runtime - PRD v1.2 - Owner revision                                                                                   Page 4
  ID                 Requirement                                                                                                    Pri
 
  FR-014             Unresolved-action guard and resolve() API.                                                                     P0
@@ -350,7 +350,7 @@ Tool Execution Contract Runtime - PRD v1.1 - Final                              
 
 
 
-Tool Execution Contract Runtime - PRD v1.1 - Final                                                                                       Page 5
+Tool Execution Contract Runtime - PRD v1.2 - Owner revision                                                                                       Page 5
  Situation                                                State                                 Default retry decision
 
  Remote reported failure, failure_semantics               FAILED_REPORTED                       DENY_RETRY; create UnresolvedAction.
@@ -424,7 +424,7 @@ Tool Execution Contract Runtime - PRD v1.1 - Final                              
 
 
 
-Tool Execution Contract Runtime - PRD v1.1 - Final                                                                                    Page 6
+Tool Execution Contract Runtime - PRD v1.2 - Owner revision                                                                                    Page 6
  Hash                             Covers                                                   Why separate
 
  server_structural_hash           name, input_schema, output_schema,                       Breaking changes. Default policy for a pinned
@@ -496,7 +496,7 @@ Tool Execution Contract Runtime - PRD v1.1 - Final                              
 
 
 
-Tool Execution Contract Runtime - PRD v1.1 - Final                                                                                      Page 7
+Tool Execution Contract Runtime - PRD v1.2 - Owner revision                                                                                      Page 7
  Spec change                                  Consequence for this runtime
 
  Header-based routing, HeaderMismatch         Header values must never come from model-controlled arguments. Header mismatch errors
@@ -557,7 +557,7 @@ Tool Execution Contract Runtime - PRD v1.1 - Final                              
      loop and releases the GIL; a test asserts the loop is not stalled.
 
 
-Tool Execution Contract Runtime - PRD v1.1 - Final                                                                                  Page 8
+Tool Execution Contract Runtime - PRD v1.2 - Owner revision                                                                                  Page 8
   • Persistence: SQLite journal (bundled SQLite inside the Rust core) in WAL mode, synchronous commit for
      effectful tools. MemoryJournal is for tests; registering an effectful tool against it logs a warning, or fails in strict
      mode. A single process or single writer is assumed. Multi-replica deduplication requires a shared journal (P2)
@@ -625,13 +625,13 @@ Tool Execution Contract Runtime - PRD v1.1 - Final                              
   )
 
  14.2 Framework adapter requirements (P0, one framework)
- Chosen after Gate B from the candidates (Pydantic AI, OpenAI Agents SDK). Hook points have not been verified in
- this review. The adapter must: route every tool call through the runtime; convert UNKNOWN and
+ Choose from the candidates (Pydantic AI, OpenAI Agents SDK) when FR-015 implementation begins, after verifying
+ their tool-call hooks and unknown-outcome handling. The adapter must: route every tool call through the runtime; convert UNKNOWN and
  FAILED_REPORTED-with-unknown-effect into the framework's non-retryable or escalation mechanism where one
  exists; where none exists, return the model_message tool result and rely on the unresolved-action guard to block
 
 
-Tool Execution Contract Runtime - PRD v1.1 - Final                                                                       Page 9
+Tool Execution Contract Runtime - PRD v1.2 - Owner revision                                                                       Page 9
  replays. It must not catch and retry runtime results.
 
  14.3 Rust / Python responsibility split
@@ -700,7 +700,7 @@ Tool Execution Contract Runtime - PRD v1.1 - Final                              
 
 
 
-Tool Execution Contract Runtime - PRD v1.1 - Final                                                                                Page 10
+Tool Execution Contract Runtime - PRD v1.2 - Owner revision                                                                                Page 10
  #       Scenario                                                              Expected result
 
  3       Client disconnect before dispatch                                     FAILED_PRE_DISPATCH or
@@ -778,7 +778,7 @@ Tool Execution Contract Runtime - PRD v1.1 - Final                              
      • The event loop is never blocked longer than the documented threshold during journal commits under load.
 
 
-Tool Execution Contract Runtime - PRD v1.1 - Final                                                                                 Page 11
+Tool Execution Contract Runtime - PRD v1.2 - Owner revision                                                                                 Page 11
   • The core crate contains no unsafe code; all wheels in the claimed matrix pass clean-install and integration tests.
   • Under 10x overload, queue depth, task count, and memory stay within configured bounds.
   • Cancellation and timeout behavior per adapter is documented, and each documented statement has a test.
@@ -806,14 +806,11 @@ Tool Execution Contract Runtime - PRD v1.1 - Final                              
  v0.1 delivers every P0 item in Section 4. Excluded: standalone gateway, virtual MCP server, OpenAPI ingestion,
  semantic or vector discovery, dashboard, OAuth broker, distributed or multi-replica deduplication, workflow engine,
  shell or stdio execution, plugin marketplace, Rust MCP client, Node and Go bindings.
- Effort estimate: 360-535 focused engineering hours (estimate, not measured; assumes an engineer already
+ Effort estimate: 340-505 focused engineering hours (estimate, not measured; assumes an engineer already
  proficient in Rust and PyO3; includes the Rust core, bindings, wheel matrix, journal, guard, framework adapter, full
  fault and FFI suite, and external integrations). Re-baseline after Phase 2.
 
  Phase                                           Hours       Deliverable
-
- 0. Validation (Gates A, B)                      20-30       8-12 interviews; reference implementations; landscape comparison.
-                                                             Calendar time exceeds hours.
 
  1. Rust core                                    90-130      Contracts, schema validation, JCS and three hashes, state machine,
                                                              policy and approval, guard, SQLite journal, audit construction.
@@ -827,7 +824,7 @@ Tool Execution Contract Runtime - PRD v1.1 - Final                              
  4. MCP adapter                                  45-70       SDK v2 integration, discovery, drift timing, negotiation and fallback,
                                                              evidence table, input-required handling.
 
- 5. Framework adapter                            20-30       One framework, chosen after Gate B.
+ 5. Framework adapter                            20-30       One framework, chosen after focused hook verification.
 
  6. Fault, security, and FFI suite               55-80       Scenarios 1-24, canary tests, kill-recovery, fuzzing, property tests,
                                                              concurrency stress, conformance suite.
@@ -837,7 +834,7 @@ Tool Execution Contract Runtime - PRD v1.1 - Final                              
 
  8. External integrations, RC (Gate C)           20-30       Three independent integrations, fixes, release review.
 
- Total                                           360-535
+ Total                                           340-505
 
  Suggested sequencing: build the walking skeleton first (state machine, journal, bindings, one Python tool, wheels in CI) so Gate
  D is decided in the first weeks, then the fault suite, then Gate C trials on Python tools before investing in the MCP adapter.
@@ -847,7 +844,7 @@ Tool Execution Contract Runtime - PRD v1.1 - Final                              
 
 
 
-Tool Execution Contract Runtime - PRD v1.1 - Final                                                                              Page 12
+Tool Execution Contract Runtime - PRD v1.2 - Owner revision                                                                              Page 12
   • Documented and CI-tested Python versions and platforms; wheels for every claimed platform pass clean-install
       and integration tests; no claimed platform is source-build-only without saying so.
   •   Panic-injection, fuzzing, and cross-language vector suites green; core crate free of unsafe code.
@@ -863,11 +860,11 @@ Tool Execution Contract Runtime - PRD v1.1 - Final                              
  18. Risks and open questions
  Risk / question                                                           Mitigation or owner
 
- Existing projects (1.3) already cover the core; durable-execution         Gate B with explicit comparison; fall back to upstream
- engines cover recovery.                                                   contribution.
+ Existing projects (1.3) already cover the core; durable-execution         Avoid unsupported differentiation claims; consider upstream
+ engines cover recovery.                                                   contribution if overlapping capabilities are demonstrated.
 
  Framework hooks may not permit true non-retryable signaling.              Guard provides enforcement independent of the framework;
-                                                                           verify hooks in Gate B.
+                                                                           verify candidate hooks before FR-015 implementation.
 
  Developers will not classify effects and failure semantics.               Default UNKNOWN is safe but noisy; provide a review CLI
                                                                            that proposes classifications from annotations without trusting
@@ -897,23 +894,12 @@ Tool Execution Contract Runtime - PRD v1.1 - Final                              
 
 
 
- 19. Validation gates with thresholds and kill criteria
- Thresholds are fixed before data is collected, to prevent rationalizing a pass.
+ 19. Remaining validation gates with thresholds and kill criteria
+ Gates A and B were retired by the project owner on 18 December 2026. They were not passed, and their interview
+ and competitive-comparison methods are not required. Thresholds for the remaining gates are fixed before data
+ is collected, to prevent rationalizing a pass.
 
  Gate     Question and method                                    Proceed if                                  Stop or pivot if
-
- A        Is the problem real? Interview 8-12 engineers who      At least 5 report a real duplicate-effect   Fewer than 3 report incidents.
-          run production agents; ask them to show actual         or ambiguous-timeout incident AND at
-          incidents and current mitigations. Do not ask          least 3 say their mitigation is bespoke
-          whether they like this product.                        or inadequate.
-
- B        Is it unsolved? Implement the six core requirements    At least 3 of the 6 requirements are not    One existing option covers 5
-          (ambiguous state, crash-safe journal, trusted effect   met by any single existing option           or more of 6: contribute
-          and authz across MCP and Python, approval              without more than one day of custom         upstream.
-          binding, drift detection, model-level replay guard)    glue.
-          with the framework candidates, direct MCP SDK,
-          one gateway, Dataoad, tool-once, latch, and one
-          durable-execution engine.
 
  C        Is a separate library valuable? Three independent      Each integrates within one working day      Integration needs framework
           developers integrate without changing their            and at least 2 would keep it in             changes or tool rewrites.
@@ -922,7 +908,7 @@ Tool Execution Contract Runtime - PRD v1.1 - Final                              
 
 
 
-Tool Execution Contract Runtime - PRD v1.1 - Final                                                                                       Page 13
+Tool Execution Contract Runtime - PRD v1.2 - Owner revision                                                                                       Page 13
  Gate     Question and method                                     Proceed if                                Stop or pivot if
 
  D        Is the Rust delivery sound? Build the walking           Wheels build and pass clean-install       Matrix cannot be kept green
@@ -938,12 +924,12 @@ Tool Execution Contract Runtime - PRD v1.1 - Final                              
 
 
 
-Tool Execution Contract Runtime - PRD v1.1 - Final                                                                                  Page 14
+Tool Execution Contract Runtime - PRD v1.2 - Owner revision                                                                                  Page 14
  Appendix A. Design decisions and the defects they address
  #      Defect addressed                                                         Severity   Where specified
 
- 1      Labelled "Validated draft (Gate A/B ready)" although no gate has         High       Relabelled; thresholds added (Section 19).
-        run.
+ 1      Earlier draft claimed validation readiness without evidence.            High       Corrected in v1.1; owner retired A/B in v1.2
+                                                                                           without claiming they passed (Section 19).
 
  2      No durable journal: a crash between dispatch and response loses          Critical   Journal, DISPATCHING state, startup
         the call, so the central guarantee holds only while the process lives.              recovery (5.4, 7, 13).
@@ -975,7 +961,7 @@ Tool Execution Contract Runtime - PRD v1.1 - Final                              
  11     No audit delivery semantics, no pre-dispatch event, no keyed             Medium     5.6, 13.
         argument hash.
 
- 12     Initial 54-hour estimate omitted the journal, guard, framework           High       360-535 hours with the Rust core (16).
+ 12     Initial 54-hour estimate omitted the journal, guard, framework           High       340-505 hours with the Rust core (16).
         adapter, full fault suite, and external integrations.
 
  14     Gates had no thresholds or kill criteria.                                Medium     Section 19.
@@ -991,5 +977,5 @@ Tool Execution Contract Runtime - PRD v1.1 - Final                              
 
 
 
-Tool Execution Contract Runtime - PRD v1.1 - Final                                                                              Page 15
+Tool Execution Contract Runtime - PRD v1.2 - Owner revision                                                                              Page 15
 
