@@ -4,7 +4,7 @@ DispatchGuard is an embeddable execution safety layer for AI agent tool calls. T
 
 The implemented slice validates strict JSON, checks a trusted principal allowlist, durably records `DISPATCHING` before allowing a callable to start, and issues a single-use permit. An ambiguous effectful result stays `UNKNOWN_AFTER_DISPATCH`; an unresolved action blocks the same tenant, tool, and scope until an authorized host resolves it. Audit events contain metadata and HMACs rather than raw arguments or results.
 
-**Status:** implementation and validation are in progress. This slice does not yet include contract hashing, approvals, MCP or framework adapters, deadlines, or output limits. Product Gates A and B require external evidence, and Gate D requires passing wheel jobs and measured performance. No gate has been declared passed. Do not use this repository for production tool execution.
+**Status:** the walking-skeleton implementation is complete and its technical Gate D threshold is met. Product Gates A and B still require external evidence. This slice does not yet include contract hashing, approvals, MCP or framework adapters, deadlines, or output limits. Do not use this repository for production tool execution.
 
 ## Local development
 
@@ -30,4 +30,4 @@ print(result.state)
 
 `HostContext`, registration, and the scope function must come from trusted host code. Do not derive them from model text. A local cancellation does not stop a remote effect performed by the callable.
 
-See [the PRD](docs/PRD.md), [validation record](docs/validation.md), [dependency policy](docs/dependencies.md), and [ADRs](docs/adr/README.md) for requirements and decisions. The current wheel targets are Linux x86_64 manylinux, macOS arm64, and Windows x86_64; each remains unclaimed until its CI clean-install and FFI test job passes. The project has no `LICENSE` file yet and is not ready for open-source release.
+See [the PRD](docs/PRD.md), [validation record](docs/validation.md), [dependency policy](docs/dependencies.md), and [ADRs](docs/adr/README.md) for requirements and decisions. CI has built, clean-installed, and FFI-tested wheels for Linux x86_64 manylinux, macOS arm64, and Windows x86_64. No wheel has been published. The project has no `LICENSE` file yet and is not ready for open-source release.

@@ -16,12 +16,12 @@ Verified on 2026-12-18 against the approved proposal, design, and three delta sp
 | Outcome certainty and replay guard | `state.rs`, `runtime.rs`, `journal/sqlite.rs` | Core state and recovery tests; `tests/security/core_security.rs`; `tests/fault_injection/kill_recovery.rs` |
 | Secret exclusion | `audit.rs`, `journal/sqlite.rs`, `crates/dispatchguard-py/src/lib.rs` | `tests/security/test_redaction.py` and `core_security.rs` |
 | Python callable and native boundary | `python/dispatchguard/runtime.py`, `adapters/callable.py`, PyO3 binding | `tests/ffi/`, `tests/conformance/`; feature-gated panic injection test |
-| Wheel and gate reporting | `.github/workflows/wheels.yml`, `README.md`, `docs/validation.md` | Local macOS arm64 release wheel build, clean installation, FFI smoke; CI jobs configured but not yet run |
+| Wheel and gate reporting | `.github/workflows/wheels.yml`, `README.md`, `docs/validation.md` | Local macOS arm64 release wheel build and clean FFI smoke; [all three PR wheel jobs](https://github.com/ItsMeVikash/dispatchguard/actions/runs/50228245387) passed build, clean installation, and FFI tests |
 
-The implementation provides the documented walking-skeleton scenarios. No cross-platform wheel is claimed as supported, and Gates A, B, and D remain unpassed as required when their evidence is incomplete.
+The implementation provides the documented walking-skeleton scenarios. The three wheel targets in `docs/validation.md` now have green CI evidence, and Gate D's walking-skeleton threshold is met. Gates A and B remain unpassed.
 
-## Warning
+## Remaining product validation
 
-- Linux x86_64, macOS arm64, and Windows x86_64 CI jobs have not produced a recorded green run. Run the workflow on the repository and record its per-platform build, clean-install, and FFI results before claiming support or passing Gate D. The local macOS smoke result is recorded in `docs/validation.md`.
+- Gate A needs production-agent engineer interviews and incident evidence; Gate B needs the PRD's hands-on comparison. Their thresholds and missing evidence are recorded in `docs/validation.md`.
 
-There are no remaining implementation checklist items. This verification does not substitute for product validation or authorize archiving the change as a validated product release.
+There are no remaining implementation checklist items. This verification does not substitute for Gates A and B or authorize presenting the project as a validated product release.
