@@ -1,0 +1,98 @@
+# Durable tool dispatch
+
+## Purpose
+
+Specify the walking-skeleton authorization, durable dispatch, outcome certainty, replay guard, recovery, and redaction behavior.
+
+## Requirements
+
+### Requirement: Dispatch requires trusted authorization and a durable permit
+The core SHALL derive identity and effect classification from trusted host registration and context, SHALL treat an unclassified effect as effectful, and SHALL evaluate policy and the unresolved-action guard immediately before dispatch. It SHALL deny dispatch if either check cannot be completed. It SHALL durably record `DISPATCHING` before issuing an opaque, invocation-bound, single-use `DispatchPermit`. The callable adapter SHALL NOT invoke the target without that permit.
+
+#### Scenario: Policy denies a valid call
+- **WHEN** a valid call is denied by the trusted policy
+- **THEN** its state is `DENIED` and the callable invocation count is zero
+
+#### Scenario: Policy cannot be evaluated
+- **WHEN** the policy check fails or times out before dispatch
+- **THEN** the call is denied and the callable invocation count is zero
+
+#### Scenario: Model supplies a different identity
+- **WHEN** arguments contain a principal or tenant value different from trusted host context
+- **THEN** authorization uses the host context and the argument value grants no authority
+
+#### Scenario: Journal commit fails
+- **WHEN** the durable `DISPATCHING` write fails for an effectful call
+- **THEN** no permit is issued and the callable invocation count is zero
+
+#### Scenario: Dispatch ordering
+- **WHEN** an effectful callable is invoked
+- **THEN** its `DISPATCHING` record was durably committed before invocation began
+
+#### Scenario: Adapter has no permit
+- **WHEN** an adapter attempts to invoke or finalize a call without its permit
+- **THEN** the core refuses the operation and the target invocation count is zero
+
+#### Scenario: Permit is reused or belongs to another invocation
+- **WHEN** an adapter presents a consumed permit or a permit bound to another invocation
+- **THEN** the core refuses the operation and no second target invocation occurs
+
+### Requirement: Execution states preserve certainty
+The core SHALL enforce legal state transitions through one transition function. It SHALL report `UNKNOWN_AFTER_DISPATCH` with an explicit unknown flag whenever an effectful call may have reached the target but lacks a definitive outcome. It SHALL NOT report such a call as a confirmed failure.
+
+#### Scenario: Response lost after callable begins
+- **WHEN** an effectful callable may have acted and its definitive result is lost
+- **THEN** the returned state is `UNKNOWN_AFTER_DISPATCH` with the unknown flag and `DENY_RETRY`
+
+#### Scenario: Illegal state transition
+- **WHEN** a caller requests a transition that is not in the legal transition table
+- **THEN** the core returns a typed error and does not silently change the state
+
+#### Scenario: Invalid request
+- **WHEN** an unknown tool or invalid strict JSON arguments are submitted
+- **THEN** the call is rejected before dispatch and the callable invocation count is zero
+
+### Requirement: Ambiguous effectful calls block replay until authenticated resolution
+The core SHALL persist an `UnresolvedAction` keyed by `(tenant_id, tool_id, scope_key)` after an effectful `UNKNOWN_AFTER_DISPATCH`, `CANCELLED_AFTER_DISPATCH`, or `FAILED_REPORTED` with trusted `failure_semantics = UNKNOWN`. The default retry decision SHALL be `DENY_RETRY`. The block SHALL survive restart and SHALL be cleared only through `resolve()` by an authenticated host actor with a recorded outcome of `APPLIED`, `NOT_APPLIED`, or `ABANDONED`.
+
+#### Scenario: Reworded retry is blocked
+- **WHEN** an ambiguous effectful call is followed by a differently worded call with the same tenant, tool, and scope key
+- **THEN** the later call is `DENIED` with reason `UNRESOLVED_PRIOR_ACTION` and the callable invocation count is zero
+
+#### Scenario: Unclassified tool is effectful
+- **WHEN** a tool with effect class `UNKNOWN` has an ambiguous outcome
+- **THEN** it receives `DENY_RETRY` and an unresolved-action record blocks the same key
+
+#### Scenario: Reported failure has unknown effect
+- **WHEN** an effectful callable reports failure with trusted `failure_semantics = UNKNOWN`
+- **THEN** the state is `FAILED_REPORTED`, retry is denied, and an unresolved-action record blocks the same key
+
+#### Scenario: Other tenant remains isolated
+- **WHEN** tenant A has an unresolved action and tenant B calls the same tool and scope
+- **THEN** tenant A's record does not block tenant B, subject to tenant B's own policy
+
+#### Scenario: Unauthenticated resolution is refused
+- **WHEN** a model or unauthenticated caller attempts to resolve an unresolved action
+- **THEN** the block remains and a repeat call's target invocation count is zero
+
+#### Scenario: Authenticated actor resolves the block
+- **WHEN** an authenticated host actor records a permitted resolution outcome for an unresolved record
+- **THEN** the resolution is durable and the matching key is no longer blocked by that record
+
+### Requirement: Restart recovery is conservative
+On startup the core SHALL convert every unfinished `DISPATCHING` record to `UNKNOWN_AFTER_DISPATCH` and SHALL create an unresolved-action record for an effectful tool. A failed final-state or guard write SHALL NOT cause the runtime to claim that an effectful call is safe to retry.
+
+#### Scenario: Process dies after dispatch is journaled
+- **WHEN** the process is killed with an effectful call left in `DISPATCHING`
+- **THEN** restart reports that call as unknown and blocks a matching call before target invocation
+
+#### Scenario: Final journal write fails
+- **WHEN** the callable may have acted but final-state persistence fails
+- **THEN** the runtime does not return a confirmed safe-to-retry failure and recovery retains a conservative unknown outcome
+
+### Requirement: Persistence and errors exclude secrets
+The runtime SHALL omit credentials, tokens, raw arguments, and raw results from journal rows, audit events, logs, and error messages. Any stored argument correlation value SHALL be a keyed HMAC, not a plain hash.
+
+#### Scenario: Canary secrets are present in untrusted data
+- **WHEN** canary secrets occur in arguments, headers, callable errors, and output
+- **THEN** no canary appears in a journal row, audit event, log line, or returned error text

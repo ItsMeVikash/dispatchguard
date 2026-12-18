@@ -1,0 +1,40 @@
+# ToolContract and contract hash decisions
+
+This record is the decision input for the OpenSpec artifacts in this change. Record each answer here before drafting behavior or design that depends on it.
+
+## Locked by the request and accepted sources
+
+1. The change completes build step 2 in the Rust core for FR-001 and FR-012: a trusted, developer-owned ToolContract and three SHA-256 hashes over RFC 8785 canonical JSON. Source: current user request; PRD sections 5.1, 6, and 10; AGENTS.md section 12.
+2. Reuse the already implemented strict-input JCS canonicalizer. The prior `jcs-canonicalization-vectors` change deliberately left ToolContract and hashes to this change. Source: `openspec/specs/canonical-json/spec.md` and `openspec/project.md`.
+3. The three hash categories are structural (name, schemas, security-relevant extension keys), semantic (description, title, annotations), and local (effect, failure semantics, idempotency, retry policy, limits, scope-key function identifier, owner). Each requires domain separation and an algorithm version. Source: PRD section 10.
+4. `UNKNOWN` effect and `UNKNOWN` failure semantics are the defaults. Untrusted MCP annotations cannot set the effect. Source: PRD section 5.1 and AGENTS.md invariants 3–4.
+
+## Open questions
+
+No material product/design question remains from this interview. Proposal and hash-format ADR review are workflow approvals, not unanswered design questions.
+
+## Interview decisions
+
+1. **Core registration integration:** Replace the skeleton registry's minimal tool data with a validated `ToolContract` and its three computed hashes at registration. Keep the existing trusted principal allowlist as separate policy data. Later policy work stays out of this change. The later answer in decision 12 explicitly brings the Python registration API into scope. Source: owner answers, 2026-12-18.
+2. **Structural extensions:** The trusted registration path supplies an explicit `structural_extensions` JSON object. Every entry participates in the structural hash. Arbitrary `metadata` does not. A later MCP adapter classifies server fields before registration. Source: owner answer, 2026-12-18.
+3. **Hash envelope:** Put the algorithm version inside each JCS field object. The owner delegated exact production-format spelling after rejecting the first proposal. Use `SHA-256(ASCII("dispatchguard/tool-contract/<kind>") || 0x00 || JCS({"algorithm_version":1, ...category fields}))`, with distinct `<kind>` values `server-structural`, `server-semantic`, and `local`. `0x00` is one NUL byte. Store a 32-byte digest in Rust and render lowercase hex only at external boundaries. Lock the exact format in a new ADR and cross-language vectors. Source: owner answers, 2026-12-18; PRD section 10.
+4. **Optional-field normalization:** Before hashing, normalize omitted optional fields to explicit null, an empty object for structural extensions, and documented defaults for effect, failure semantics, idempotency, and retry policy. Omission and explicit equivalent values yield the same hash. Source: owner answer, 2026-12-18.
+5. **Scope function identity:** A custom `scope_key_fn` requires a stable developer-assigned identifier in the Rust contract; the default constant scope has a fixed identifier. The executable function stays in trusted Python code under ADR-0004. The identifier, not function implementation bytes, enters the local hash. Source: owner answer, 2026-12-18.
+6. **Schema validation boundary:** Registration strictly parses schema JSON and hashes its canonical value now. Full JSON Schema 2020-12 meta-schema checks and argument validation stay with FR-004. Source: owner answer, 2026-12-18.
+7. **Retry policy representation:** Use a conservative typed v1 policy with explicit permissions for proven pre-dispatch retry, atomic reported-failure retry, and read-only unknown retry. All permissions default false. This slice stores and hashes the policy without changing runtime retry decisions. Effectful unknown stays denied unless later provider-enforced same-key idempotency rules allow it. Source: owner answer, 2026-12-18; PRD sections 8–9.
+8. **Idempotency declaration:** Model PRD modes `NONE`, `HEADER(name)`, `META(key)`, and `ARGUMENT(param)` plus guarantees `NONE` or `PROVIDER_ENFORCED(window)` as typed Rust data. Reject a provider-enforced guarantee without a delivery mode or positive window. Hash this declaration now; defer key injection and retry enforcement. Source: owner answer, 2026-12-18; PRD sections 5.1 and 9.
+9. **Limits:** Encode `max_execution_time` as an optional positive integer `max_execution_time_ms` and `max_output_bytes` as an optional positive integer byte count. Hash explicit null for omitted limits. Source: owner answer, 2026-12-18.
+10. **Trusted identity and version:** Include `id`, `source_type`, `source_id`, and `contract_version` in the local hash in addition to PRD section 10's listed developer-owned fields. Changing the target or declared version therefore changes the local fingerprint. Treat this as an explicitly approved security-preserving extension of the section 10 field set; the PRD text is not being revised by this planning change. Source: owner answer, 2026-12-18.
+11. **Required registration fields:** Require nonempty `id`, `name`, `source_type`, `source_id`, `contract_version`, and `owner`, plus a present strict-JSON `input_schema`. `output_schema`, descriptive fields, annotations, metadata, limits, and scope identifier are optional; apply the previously locked safe defaults. Source: owner answer, 2026-12-18.
+12. **Python boundary scope:** Update the Python registration API in this change instead of using a temporary legacy conversion. This explicitly expands the change across the core, PyO3 binding, and Python public API; the design must include C4 boundary treatment, FFI/error/GIL behavior, and public API documentation/tests. Source: owner answer, 2026-12-18; OpenSpec configuration rules.
+13. **Python registration shape:** `Runtime.register` accepts a frozen Python `ToolContract`, target callable, trusted `allowed_principals`, and executable `scope_key` separately. The Python object is a data carrier; Rust owns validation and hashing. Source: owner answer, 2026-12-18.
+14. **Source type:** Represent `source_type` as typed `PYTHON_CALLABLE` or `MCP` in the contract and hash format. The current Python callable registration path accepts only `PYTHON_CALLABLE`; MCP dispatch waits for its adapter. `source_id` is a stable developer-assigned identifier, not code or an address. Source: owner answer, 2026-12-18.
+15. **Hash exposure:** Python `Runtime.register(...)` returns an immutable `ContractHashes` value with three lowercase hexadecimal digests computed by Rust. The Rust registry stores fixed 32-byte digests. Drift review and pinning are later work. Source: owner answer, 2026-12-18.
+16. **Duplicate registration:** Keep the current duplicate-ID error, even if the new contract has a different version or hash. Controlled updates, drift comparison, and review belong to the later PRD section 10 workflow. Source: owner answer, 2026-12-18.
+
+## Artifact drafting constraints from accepted sources
+
+- The proposal must cite FR-001 and FR-012, PRD sections 5.1 and 10, `openspec/project.md`, and touched AGENTS.md invariants. It must state that the change now crosses the core, PyO3, Python API, and test-only reference boundaries because of decision 12.
+- A new hash-format ADR is required by the OpenSpec configuration's ADR-impact rule. It must specify the exact hash input, normalized field objects, digest encoding, and upgrade compatibility before implementation approval.
+- The design must define FFI error mapping, GIL release while hashing, and C4 component boundaries. The specs must use Gherkin and cover strict JSON rejection, secret-safe diagnostics, deterministic cross-language vectors, untrusted annotation non-authority, and registration failure before dispatch.
+- Reuse the existing JCS implementation and test-only Python reference. Add shared hash vectors under `tests/conformance/vectors/`; neither Python nor PyO3 reimplements production hashing.

@@ -1,12 +1,39 @@
-/target
-/fuzz/target
-/fuzz/artifacts
+# Build outputs; keep Cargo.lock and fuzz seeds in source control.
+/target/
+/fuzz/target/
+/fuzz/artifacts/
+/fuzz/coverage/
+/build/
+/dist/
+*.egg-info/
+/python/dispatchguard/_native*.so
+/python/dispatchguard/_native*.pyd
+
+# Python environments and generated caches.
 /.venv/
-/.venv-pip/
-/__pycache__/
-**/__pycache__/
+/.venv-*/
+__pycache__/
 *.py[cod]
-*.so
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+/htmlcov/
+/coverage.xml
+
+# Local editor, OS, and agent configuration.
+.DS_Store
+Thumbs.db
+/.idea/
+/.vscode/
 /.codex/
-/openspec
-AGENTS.md
+/.agents/
+
+# Local credentials and journals.
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite
+*.sqlite3
