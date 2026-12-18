@@ -2,6 +2,8 @@
 
 pub mod audit;
 pub mod canonical;
+pub mod contract;
+pub mod fingerprint;
 pub mod journal;
 pub mod policy;
 pub mod runtime;

@@ -6,7 +6,13 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-from dispatchguard import DispatchDeniedError, HostContext, Runtime
+from dispatchguard import (
+    DispatchDeniedError,
+    HostContext,
+    InvalidContractError,
+    Runtime,
+    ToolContract,
+)
 
 
 def test_canaries_stay_out_of_journal_audit_logs_and_errors(
@@ -16,6 +22,7 @@ def test_canaries_stay_out_of_journal_audit_logs_and_errors(
     header_canary = "HEADER_SECRET_9b42"
     error_canary = "ERROR_SECRET_95d1"
     output_canary = "OUTPUT_SECRET_4a73"
+    contract_canary = "CONTRACT_SECRET_8d21"
     key = tmp_path / "key"
     key.write_bytes(b"K" * 32)
     runtime = Runtime(tmp_path / "journal.sqlite", "key-1", key, set())
@@ -25,9 +32,14 @@ def test_canaries_stay_out_of_journal_audit_logs_and_errors(
             raise ValueError(error_canary)
         return output_canary
 
-    runtime.register("tool", target, effect="WRITE", failure_semantics="UNKNOWN",
-                     allowed_principals={"alice"},
-                     scope_key=lambda arguments: str(arguments["fail"]))
+    runtime.register(ToolContract(
+        id="tool", name="Tool", source_type="PYTHON_CALLABLE", source_id="tool",
+        contract_version="1", owner="tests", input_schema={"description": contract_canary},
+        annotations={"hint": contract_canary}, metadata={"secret": contract_canary},
+        effect="WRITE",
+        scope_key_fn_identifier="fail-scope:v1",
+    ), target, allowed_principals={"alice"},
+        scope_key=lambda arguments: str(arguments["fail"]))
     context = HostContext("alice", "agent", "tenant")
     arguments = {"secret": argument_canary,
                  "headers": {"Authorization": header_canary}, "fail": False}
@@ -43,5 +55,35 @@ def test_canaries_stay_out_of_journal_audit_logs_and_errors(
     connection = sqlite3.connect(tmp_path / "journal.sqlite")
     for table in ("invocations", "unresolved_actions"):
         diagnostics += repr(connection.execute(f"SELECT * FROM {table}").fetchall())
-    for canary in (argument_canary, header_canary, error_canary, output_canary):
+    for canary in (argument_canary, header_canary, error_canary, output_canary, contract_canary):
         assert canary not in diagnostics
+
+
+def test_rejected_contract_does_not_expose_canary(tmp_path: Path) -> None:
+    key = tmp_path / "key"
+    key.write_bytes(b"K" * 32)
+    runtime = Runtime(tmp_path / "journal.sqlite", "key-1", key, set())
+    canary = "INVALID_CONTRACT_SECRET_84aa"
+    contract = (
+        '{"id":"tool","name":"Tool","source_type":"PYTHON_CALLABLE",'
+        '"source_id":"fn","contract_version":"1","owner":"host",'
+        f'"input_schema":{{"secret":"{canary}","secret":1}}}}'
+    ).encode()
+    with pytest.raises(InvalidContractError) as error:
+        runtime._native.register(contract, ["alice"])
+    assert error.value.code == "INVALID_CONTRACT"
+    assert canary not in str(error.value)
+    assert sqlite3.connect(tmp_path / "journal.sqlite").execute(
+        "SELECT COUNT(*) FROM invocations"
+    ).fetchone() == (0,)
+
+
+def test_contract_repr_redacts_sensitive_fields() -> None:
+    contract = ToolContract(
+        id="tool", name="Tool", source_type="PYTHON_CALLABLE", source_id="fn",
+        contract_version="1", owner="host",
+        input_schema={"secret": "SCHEMA_SECRET_13"},
+        metadata={"secret": "META_SECRET_44"},
+    )
+    assert "SCHEMA_SECRET_13" not in repr(contract)
+    assert "META_SECRET_44" not in repr(contract)

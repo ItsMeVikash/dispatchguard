@@ -10,3 +10,4 @@
 | [0006](0006-async-python-invocation-api.md) | Async Python invocation API | accepted | 2026-12-17 |
 | [0007](0007-python-and-rust-version-policy.md) | Python and Rust version policy | accepted | 2026-12-17 |
 | [0008](0008-first-wheel-matrix.md) | First wheel matrix | accepted | 2026-12-17 |
+| [0009](0009-versioned-tool-contract-fingerprints.md) | Versioned ToolContract fingerprints | accepted | 2026-12-18 |

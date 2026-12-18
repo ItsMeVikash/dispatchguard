@@ -5,12 +5,13 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, cast
 
 from . import _native
 from .adapters.callable import call
+from .contract import DEFAULT_SCOPE_IDENTIFIER, ContractHashes, ToolContract
 
 
 @dataclass(frozen=True)
@@ -34,7 +35,7 @@ class InvocationResult:
 @dataclass(frozen=True)
 class _Registered:
     target: Callable[..., Any]
-    scope_key: Callable[[dict[str, Any]], str]
+    scope_key: Callable[[dict[str, Any]], str] | None
 
 
 def _result(native: Any, value: Any | None) -> InvocationResult:
@@ -49,6 +50,12 @@ def _result(native: Any, value: Any | None) -> InvocationResult:
 def _invalid() -> Exception:
     error = _native.InvalidInvocationError("invalid invocation")
     error.code = "INVALID_INVOCATION"
+    return cast(Exception, error)
+
+
+def _invalid_contract() -> Exception:
+    error = _native.InvalidContractError("invalid tool contract")
+    error.code = "INVALID_CONTRACT"
     return cast(Exception, error)
 
 
@@ -74,12 +81,26 @@ class Runtime:
         return await asyncio.to_thread(cls, journal_path, key_id, key_path,
                                        allowed_resolvers)
 
-    def register(self, tool_id: str, target: Callable[..., Any], *, effect: str,
-                 failure_semantics: str, allowed_principals: set[str],
-                 scope_key: Callable[[dict[str, Any]], str]) -> None:
-        self._native.register(tool_id, effect, failure_semantics,
-                              sorted(allowed_principals))
-        self._tools[tool_id] = _Registered(target, scope_key)
+    def register(self, contract: ToolContract, target: Callable[..., Any], *,
+                 allowed_principals: set[str],
+                 scope_key: Callable[[dict[str, Any]], str] | None = None) -> ContractHashes:
+        if not isinstance(contract, ToolContract) or not callable(target):
+            raise _invalid_contract()
+        if scope_key is not None and not callable(scope_key):
+            raise _invalid_contract()
+        if (scope_key is None) != (contract.scope_key_fn_identifier == DEFAULT_SCOPE_IDENTIFIER):
+            raise _invalid_contract()
+        try:
+            encoded = json.dumps(asdict(contract), ensure_ascii=False,
+                                 allow_nan=False, separators=(",", ":")).encode("utf-8")
+        except (TypeError, ValueError, OverflowError):
+            raise _invalid_contract() from None
+        structural, semantic, local = self._native.register(
+            encoded, sorted(allowed_principals)
+        )
+        hashes = ContractHashes(structural, semantic, local)
+        self._tools[contract.id] = _Registered(target, scope_key)
+        return hashes
 
     async def _finish(self, permit: Any, state: str) -> Any:
         completion = asyncio.create_task(asyncio.to_thread(
@@ -103,10 +124,13 @@ class Runtime:
             raise _invalid()
         await asyncio.to_thread(self._native.validate, encoded)
         scope_arguments: dict[str, Any] = json.loads(encoded)
-        try:
-            scope = registered.scope_key(scope_arguments)
-        except Exception:  # noqa: BLE001 - scope callback may include secrets
-            raise _invalid() from None
+        if registered.scope_key is None:
+            scope = "default-principal\x00" + context.principal_id
+        else:
+            try:
+                scope = registered.scope_key(scope_arguments)
+            except Exception:  # noqa: BLE001 - scope callback may include secrets
+                raise _invalid() from None
         if not isinstance(scope, str) or not scope:
             raise _invalid()
         begin = asyncio.create_task(asyncio.to_thread(

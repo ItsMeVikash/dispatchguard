@@ -3,15 +3,20 @@
 import asyncio
 import json
 import sqlite3
+from dataclasses import FrozenInstanceError, asdict, replace
 from pathlib import Path
 from threading import Event
+from typing import Literal
 
 import pytest
 from dispatchguard import (
     DispatchDeniedError,
+    DuplicateToolError,
     HostContext,
+    InvalidContractError,
     InvalidInvocationError,
     Runtime,
+    ToolContract,
     _native,
 )
 from dispatchguard.adapters.callable import call
@@ -22,6 +27,16 @@ def make_runtime(tmp_path: Path) -> Runtime:
     key.write_bytes(b"K" * 32)
     key.chmod(0o600)
     return Runtime(tmp_path / "journal.sqlite", "key-1", key, {"ops"})
+
+
+def tool_contract(effect: Literal["WRITE", "UNKNOWN"] = "WRITE",
+                  failure_semantics: Literal["ATOMIC", "UNKNOWN"] = "UNKNOWN") -> ToolContract:
+    return ToolContract(
+        id="tool", name="Tool", source_type="PYTHON_CALLABLE", source_id="tool",
+        contract_version="1", owner="tests", input_schema=True,
+        effect=effect, failure_semantics=failure_semantics,
+        scope_key_fn_identifier="scope:v1",
+    )
 
 
 def test_success_and_reported_failure(tmp_path: Path) -> None:
@@ -35,8 +50,8 @@ def test_success_and_reported_failure(tmp_path: Path) -> None:
             raise ValueError("secret-output-canary")
         return value + 1
 
-    runtime.register("tool", target, effect="WRITE", failure_semantics="UNKNOWN",
-                     allowed_principals={"alice"}, scope_key=lambda _: "scope")
+    runtime.register(tool_contract(), target, allowed_principals={"alice"},
+                     scope_key=lambda _: "scope")
     context = HostContext("alice", "agent", "tenant")
     success = asyncio.run(runtime.invoke("tool", {"value": 1}, context))
     assert (success.state, success.value, success.unknown) == ("SUCCEEDED", 2, False)
@@ -63,8 +78,8 @@ def test_invalid_and_denied_never_call_target(tmp_path: Path) -> None:
         nonlocal calls
         calls += 1
 
-    runtime.register("tool", target, effect="UNKNOWN", failure_semantics="UNKNOWN",
-                     allowed_principals={"alice"}, scope_key=lambda _: "scope")
+    runtime.register(tool_contract("UNKNOWN"), target, allowed_principals={"alice"},
+                     scope_key=lambda _: "scope")
     with pytest.raises(InvalidInvocationError) as invalid:
         asyncio.run(runtime.invoke("tool", {"value": 2**53},
                                    HostContext("alice", "agent", "tenant")))
@@ -81,7 +96,7 @@ def test_invalid_and_denied_never_call_target(tmp_path: Path) -> None:
 def test_native_rejects_duplicate_json_and_reused_permit(tmp_path: Path) -> None:
     runtime = make_runtime(tmp_path)
     native = runtime._native
-    native.register("tool", "WRITE", "UNKNOWN", ["alice"])
+    native.register(json.dumps(asdict(tool_contract())).encode(), ["alice"])
     with pytest.raises(InvalidInvocationError) as invalid:
         native.validate(b'{"x":1,"x":2}')
     assert invalid.value.code == "INVALID_INVOCATION"
@@ -117,8 +132,8 @@ def test_cancellation_after_dispatch_is_unknown(tmp_path: Path) -> None:
         assert release.wait(timeout=5)
         return value
 
-    runtime.register("tool", target, effect="WRITE", failure_semantics="UNKNOWN",
-                     allowed_principals={"alice"}, scope_key=lambda _: "scope")
+    runtime.register(tool_contract(), target, allowed_principals={"alice"},
+                     scope_key=lambda _: "scope")
 
     async def scenario() -> None:
         task = asyncio.create_task(runtime.invoke("tool", {"value": 1},
@@ -146,8 +161,7 @@ def test_scope_callback_cannot_change_dispatched_arguments(tmp_path: Path) -> No
         seen.append(value)
         return value
 
-    runtime.register("tool", target, effect="WRITE", failure_semantics="UNKNOWN",
-                     allowed_principals={"alice"}, scope_key=scope)
+    runtime.register(tool_contract(), target, allowed_principals={"alice"}, scope_key=scope)
     provided = {"value": 7}
     result = asyncio.run(runtime.invoke("tool", provided,
                                         HostContext("alice", "agent", "tenant")))
@@ -165,8 +179,8 @@ def test_argument_identity_cannot_override_host_context(tmp_path: Path) -> None:
         calls += 1
         return principal_id
 
-    runtime.register("tool", target, effect="WRITE", failure_semantics="UNKNOWN",
-                     allowed_principals={"alice"}, scope_key=lambda _: "scope")
+    runtime.register(tool_contract(), target, allowed_principals={"alice"},
+                     scope_key=lambda _: "scope")
     with pytest.raises(DispatchDeniedError):
         asyncio.run(runtime.invoke("tool", {"principal_id": "alice"},
                                    HostContext("bob", "agent", "tenant")))
@@ -175,3 +189,76 @@ def test_argument_identity_cannot_override_host_context(tmp_path: Path) -> None:
                                         HostContext("alice", "agent", "tenant")))
     assert result.state == "SUCCEEDED"
     assert calls == 1
+
+
+def test_registration_returns_immutable_rust_hashes_and_rejects_duplicates(
+    tmp_path: Path,
+) -> None:
+    runtime = make_runtime(tmp_path)
+    calls = 0
+
+    def target(value: int) -> int:
+        nonlocal calls
+        calls += 1
+        return value
+
+    hashes = runtime.register(tool_contract(), target, allowed_principals={"alice"},
+                              scope_key=lambda _: "scope")
+    assert all(len(value) == 64 and value == value.lower() for value in (
+        hashes.server_structural_hash, hashes.server_semantic_hash,
+        hashes.local_contract_hash,
+    ))
+    with pytest.raises(FrozenInstanceError):
+        hashes.local_contract_hash = "changed"  # type: ignore[misc]
+    with pytest.raises(DuplicateToolError) as duplicate:
+        runtime.register(replace(tool_contract(), contract_version="2"), target,
+                         allowed_principals={"alice"}, scope_key=lambda _: "scope")
+    assert duplicate.value.code == "DUPLICATE_TOOL"
+    assert calls == 0
+
+
+def test_invalid_contract_and_wrong_source_never_retain_target(tmp_path: Path) -> None:
+    runtime = make_runtime(tmp_path)
+    calls = 0
+
+    def target(value: int) -> int:
+        nonlocal calls
+        calls += 1
+        return value
+
+    with pytest.raises(InvalidContractError) as missing_owner:
+        runtime.register(replace(tool_contract(), owner=""), target,
+                         allowed_principals={"alice"}, scope_key=lambda _: "scope")
+    assert missing_owner.value.code == "INVALID_CONTRACT"
+    with pytest.raises(InvalidContractError):
+        runtime.register(replace(tool_contract(), source_type="MCP"), target,
+                         allowed_principals={"alice"}, scope_key=lambda _: "scope")
+    with pytest.raises(InvalidContractError):
+        runtime.register(replace(tool_contract(), scope_key_fn_identifier="DEFAULT_PER_PRINCIPAL"),
+                         target, allowed_principals={"alice"}, scope_key=lambda _: "scope")
+    assert calls == 0
+    assert "tool" not in runtime._tools
+
+
+def test_default_scope_is_per_tenant_and_principal(tmp_path: Path) -> None:
+    runtime = make_runtime(tmp_path)
+    calls = 0
+
+    def target(value: int) -> int:
+        nonlocal calls
+        calls += 1
+        if value < 0:
+            raise ValueError("failed")
+        return value
+
+    contract = replace(tool_contract("UNKNOWN"),
+                       scope_key_fn_identifier="DEFAULT_PER_PRINCIPAL")
+    runtime.register(contract, target, allowed_principals={"alice", "bob"})
+    alice = HostContext("alice", "agent", "tenant")
+    bob = HostContext("bob", "agent", "tenant")
+    result = asyncio.run(runtime.invoke("tool", {"value": -1}, alice))
+    assert result.state == "FAILED_REPORTED"
+    assert asyncio.run(runtime.invoke("tool", {"value": 1}, bob)).state == "SUCCEEDED"
+    with pytest.raises(DispatchDeniedError):
+        asyncio.run(runtime.invoke("tool", {"value": 2}, alice))
+    assert calls == 2

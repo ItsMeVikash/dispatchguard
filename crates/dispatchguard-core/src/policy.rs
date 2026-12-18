@@ -1,6 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
-use crate::state::{Effect, FailureSemantics, TenantId, ToolId};
+use crate::contract::ToolContract;
+use crate::fingerprint::{ContractHashes, compute_contract_hashes};
+use crate::state::{TenantId, ToolId};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InvocationContext {
@@ -11,30 +13,52 @@ pub struct InvocationContext {
 
 #[derive(Debug, Clone)]
 pub struct ToolRegistration {
-    pub tool_id: ToolId,
-    pub effect: Effect,
-    pub failure_semantics: FailureSemantics,
+    pub contract: ToolContract,
+    pub allowed_principals: HashSet<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct RegisteredTool {
+    pub contract: ToolContract,
+    pub hashes: ContractHashes,
     pub allowed_principals: HashSet<String>,
 }
 
 #[derive(Debug, Default)]
 pub struct ToolRegistry {
-    tools: HashMap<ToolId, ToolRegistration>,
+    tools: HashMap<ToolId, RegisteredTool>,
 }
 
 impl ToolRegistry {
-    pub fn register(&mut self, tool: ToolRegistration) -> Result<(), RegistrationError> {
-        if tool.tool_id.0.is_empty() || tool.allowed_principals.is_empty() {
+    pub fn register(
+        &mut self,
+        tool: ToolRegistration,
+    ) -> Result<ContractHashes, RegistrationError> {
+        if tool.allowed_principals.is_empty()
+            || tool
+                .allowed_principals
+                .iter()
+                .any(|principal| principal.trim().is_empty())
+        {
             return Err(RegistrationError::InvalidRegistration);
         }
-        if self.tools.contains_key(&tool.tool_id) {
+        if self.tools.contains_key(tool.contract.id()) {
             return Err(RegistrationError::DuplicateTool);
         }
-        self.tools.insert(tool.tool_id.clone(), tool);
-        Ok(())
+        let hashes = compute_contract_hashes(&tool.contract)
+            .map_err(|_| RegistrationError::InvalidRegistration)?;
+        self.tools.insert(
+            tool.contract.id().clone(),
+            RegisteredTool {
+                contract: tool.contract,
+                hashes,
+                allowed_principals: tool.allowed_principals,
+            },
+        );
+        Ok(hashes)
     }
 
-    pub fn get(&self, tool_id: &ToolId) -> Option<&ToolRegistration> {
+    pub fn get(&self, tool_id: &ToolId) -> Option<&RegisteredTool> {
         self.tools.get(tool_id)
     }
 }
@@ -55,7 +79,7 @@ pub enum PolicyDecision {
 
 /// A missing or unusable trusted policy always denies dispatch.
 pub fn evaluate_policy(
-    tool: Option<&ToolRegistration>,
+    tool: Option<&RegisteredTool>,
     context: &InvocationContext,
 ) -> PolicyDecision {
     let Some(tool) = tool else {
@@ -92,12 +116,18 @@ mod tests {
     fn missing_or_wrong_policy_denies() {
         let mut registry = ToolRegistry::default();
         let tool = ToolRegistration {
-            tool_id: ToolId("tool".to_owned()),
-            effect: Effect::Unknown,
-            failure_semantics: FailureSemantics::Unknown,
+            contract: ToolContract::from_json(br#"{"id":"tool","name":"Tool","source_type":"PYTHON_CALLABLE","source_id":"tool","contract_version":"1","owner":"host","input_schema":true}"#).unwrap(),
             allowed_principals: HashSet::from(["alice".to_owned()]),
         };
-        registry.register(tool).unwrap();
+        let hashes = registry.register(tool.clone()).unwrap();
+        assert_eq!(
+            registry.get(&ToolId("tool".to_owned())).unwrap().hashes,
+            hashes
+        );
+        assert_eq!(
+            registry.register(tool),
+            Err(RegistrationError::DuplicateTool)
+        );
         assert_eq!(
             evaluate_policy(None, &context("alice")),
             PolicyDecision::Deny

@@ -1,10 +1,10 @@
 # DispatchGuard
 
-DispatchGuard is an embeddable execution safety layer for AI agent tool calls. The current **walking skeleton** provides a Rust execution core, a SQLite journal, PyO3 bindings, and one synchronous Python callable path through an async host API.
+DispatchGuard is an embeddable execution safety layer for AI agent tool calls. The current build provides a Rust execution core, a trusted ToolContract registry with three JCS-based hashes, a SQLite journal, PyO3 bindings, and one synchronous Python callable path through an async host API.
 
 The implemented slice validates strict JSON, checks a trusted principal allowlist, durably records `DISPATCHING` before allowing a callable to start, and issues a single-use permit. An ambiguous effectful result stays `UNKNOWN_AFTER_DISPATCH`; an unresolved action blocks the same tenant, tool, and scope until an authorized host resolves it. Audit events contain metadata and HMACs rather than raw arguments or results.
 
-**Status:** the walking-skeleton implementation is complete and its technical Gate D threshold is met. Gates A and B were retired by the project owner; Gates C and E have not been evaluated. This slice does not yet include contract hashing, approvals, MCP or framework adapters, deadlines, or output limits. Do not use this repository for production tool execution.
+**Status:** the walking-skeleton implementation is complete and its technical Gate D threshold is met. Gates A and B were retired by the project owner; Gates C and E have not been evaluated. Contract hashes are available; schema argument validation, contract drift review, approvals, MCP or framework adapters, deadlines, and output limits are not yet implemented. Do not use this repository for production tool execution.
 
 ## Local development
 
@@ -14,20 +14,26 @@ Use Rust 1.100 or newer and Python 3.11 or newer. Create a Python virtual enviro
 import asyncio
 from pathlib import Path
 
-from dispatchguard import HostContext, Runtime
+from dispatchguard import HostContext, Runtime, ToolContract
 
 runtime = Runtime(Path("journal.sqlite"), "key-1", Path("host-key.bin"), {"ops"})
-runtime.register(
-    "lookup", lambda item: {"item": item}, effect="READ_ONLY",
-    failure_semantics="ATOMIC", allowed_principals={"alice"},
+hashes = runtime.register(
+    ToolContract(
+        id="lookup", name="Lookup", source_type="PYTHON_CALLABLE",
+        source_id="lookup:v1", contract_version="1", owner="host",
+        input_schema={"type": "object"}, effect="READ_ONLY",
+        failure_semantics="ATOMIC", scope_key_fn_identifier="item:v1",
+    ),
+    lambda item: {"item": item}, allowed_principals={"alice"},
     scope_key=lambda arguments: str(arguments["item"]),
 )
 result = asyncio.run(runtime.invoke(
     "lookup", {"item": "abc"}, HostContext("alice", "agent", "tenant")
 ))
 print(result.state)
+print(hashes.server_structural_hash)
 ```
 
-`HostContext`, registration, and the scope function must come from trusted host code. Do not derive them from model text. A local cancellation does not stop a remote effect performed by the callable.
+`HostContext`, registration, and the scope function must come from trusted host code. A custom scope function requires a stable developer-assigned identifier in the contract. The three hashes describe structural, semantic, and local contract fields; they do not validate server behavior. Do not derive trusted fields from model text. A local cancellation does not stop a remote effect performed by the callable.
 
 See [the PRD](docs/PRD.md), [validation record](docs/validation.md), [dependency policy](docs/dependencies.md), and [ADRs](docs/adr/README.md) for requirements and decisions. CI has built, clean-installed, and FFI-tested wheels for Linux x86_64 manylinux, macOS arm64, and Windows x86_64. No wheel has been published. The project has no `LICENSE` file yet and is not ready for open-source release.

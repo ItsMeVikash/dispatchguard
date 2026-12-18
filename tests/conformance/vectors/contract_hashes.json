@@ -1,0 +1,160 @@
+{
+  "accepted": [
+    {
+      "name": "base",
+      "input": "{\"id\":\"tool\",\"name\":\"Tool\",\"source_type\":\"PYTHON_CALLABLE\",\"source_id\":\"fn\",\"contract_version\":\"1\",\"owner\":\"host\",\"input_schema\":{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"},\"b\":{\"type\":\"number\"}}}}",
+      "expected": {
+        "server_structural_hash": "3ca4028a9add084913c5f332b334381ba816f7cffc5dceed0280f623dad09307",
+        "server_semantic_hash": "b9c6f8402db0f8fb8c95ea22127cad2b59f043f6b39193607e6318568afe226f",
+        "local_contract_hash": "96a919e53dc2e2b3cb03db64a35d0917ff7ea934a9eb21939393ac789eb15812"
+      }
+    },
+    {
+      "name": "reordered",
+      "input": "{\"input_schema\":{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"},\"b\":{\"type\":\"number\"}}},\"owner\":\"host\",\"contract_version\":\"1\",\"source_id\":\"fn\",\"source_type\":\"PYTHON_CALLABLE\",\"name\":\"Tool\",\"id\":\"tool\"}",
+      "expected": {
+        "server_structural_hash": "3ca4028a9add084913c5f332b334381ba816f7cffc5dceed0280f623dad09307",
+        "server_semantic_hash": "b9c6f8402db0f8fb8c95ea22127cad2b59f043f6b39193607e6318568afe226f",
+        "local_contract_hash": "96a919e53dc2e2b3cb03db64a35d0917ff7ea934a9eb21939393ac789eb15812"
+      }
+    },
+    {
+      "name": "explicit_defaults",
+      "input": "{\"id\":\"tool\",\"name\":\"Tool\",\"source_type\":\"PYTHON_CALLABLE\",\"source_id\":\"fn\",\"contract_version\":\"1\",\"owner\":\"host\",\"input_schema\":{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"},\"b\":{\"type\":\"number\"}}},\"output_schema\":null,\"description\":null,\"title\":null,\"annotations\":null,\"structural_extensions\":{},\"effect\":\"UNKNOWN\",\"failure_semantics\":\"UNKNOWN\",\"idempotency\":{\"mode\":\"NONE\",\"guarantee\":\"NONE\"},\"retry_policy\":{\"allow_proven_pre_dispatch\":false,\"allow_atomic_reported_failure\":false,\"allow_read_only_unknown\":false},\"max_execution_time_ms\":null,\"max_output_bytes\":null,\"scope_key_fn_identifier\":\"DEFAULT_PER_PRINCIPAL\"}",
+      "expected": {
+        "server_structural_hash": "3ca4028a9add084913c5f332b334381ba816f7cffc5dceed0280f623dad09307",
+        "server_semantic_hash": "b9c6f8402db0f8fb8c95ea22127cad2b59f043f6b39193607e6318568afe226f",
+        "local_contract_hash": "96a919e53dc2e2b3cb03db64a35d0917ff7ea934a9eb21939393ac789eb15812"
+      }
+    },
+    {
+      "name": "schema_change",
+      "input": "{\"id\":\"tool\",\"name\":\"Tool\",\"source_type\":\"PYTHON_CALLABLE\",\"source_id\":\"fn\",\"contract_version\":\"1\",\"owner\":\"host\",\"input_schema\":{\"type\":\"array\"}}",
+      "expected": {
+        "server_structural_hash": "ba1ebca2e0c09350f9a9136299ef909b59b18b11a4f6df349fdd929868d24d5c",
+        "server_semantic_hash": "b9c6f8402db0f8fb8c95ea22127cad2b59f043f6b39193607e6318568afe226f",
+        "local_contract_hash": "96a919e53dc2e2b3cb03db64a35d0917ff7ea934a9eb21939393ac789eb15812"
+      }
+    },
+    {
+      "name": "description_change",
+      "input": "{\"id\":\"tool\",\"name\":\"Tool\",\"source_type\":\"PYTHON_CALLABLE\",\"source_id\":\"fn\",\"contract_version\":\"1\",\"owner\":\"host\",\"input_schema\":{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"},\"b\":{\"type\":\"number\"}}},\"description\":\"Writes invoices\"}",
+      "expected": {
+        "server_structural_hash": "3ca4028a9add084913c5f332b334381ba816f7cffc5dceed0280f623dad09307",
+        "server_semantic_hash": "4b8cd91ed76ddf11412a8ace40cbde3d2e664d05a21cf3841dfd93ad2111530d",
+        "local_contract_hash": "96a919e53dc2e2b3cb03db64a35d0917ff7ea934a9eb21939393ac789eb15812"
+      }
+    },
+    {
+      "name": "source_change",
+      "input": "{\"id\":\"tool\",\"name\":\"Tool\",\"source_type\":\"PYTHON_CALLABLE\",\"source_id\":\"fn-v2\",\"contract_version\":\"1\",\"owner\":\"host\",\"input_schema\":{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"},\"b\":{\"type\":\"number\"}}}}",
+      "expected": {
+        "server_structural_hash": "3ca4028a9add084913c5f332b334381ba816f7cffc5dceed0280f623dad09307",
+        "server_semantic_hash": "b9c6f8402db0f8fb8c95ea22127cad2b59f043f6b39193607e6318568afe226f",
+        "local_contract_hash": "8fa63c5dcc463abd74962de83058fe5e95fed2860095a9c0850fbe3f480b7e18"
+      }
+    },
+    {
+      "name": "extension_change",
+      "input": "{\"id\":\"tool\",\"name\":\"Tool\",\"source_type\":\"PYTHON_CALLABLE\",\"source_id\":\"fn\",\"contract_version\":\"1\",\"owner\":\"host\",\"input_schema\":{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"},\"b\":{\"type\":\"number\"}}},\"structural_extensions\":{\"routing_header\":\"X-Route\"}}",
+      "expected": {
+        "server_structural_hash": "d60006c590bd470bade805f3e3c894ca8185bcb8d8bec7fb7c895d90b574efee",
+        "server_semantic_hash": "b9c6f8402db0f8fb8c95ea22127cad2b59f043f6b39193607e6318568afe226f",
+        "local_contract_hash": "96a919e53dc2e2b3cb03db64a35d0917ff7ea934a9eb21939393ac789eb15812"
+      }
+    },
+    {
+      "name": "metadata_change",
+      "input": "{\"id\":\"tool\",\"name\":\"Tool\",\"source_type\":\"PYTHON_CALLABLE\",\"source_id\":\"fn\",\"contract_version\":\"1\",\"owner\":\"host\",\"input_schema\":{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"},\"b\":{\"type\":\"number\"}}},\"metadata\":{\"ignored\":\"SECRET_CANARY\"}}",
+      "expected": {
+        "server_structural_hash": "3ca4028a9add084913c5f332b334381ba816f7cffc5dceed0280f623dad09307",
+        "server_semantic_hash": "b9c6f8402db0f8fb8c95ea22127cad2b59f043f6b39193607e6318568afe226f",
+        "local_contract_hash": "96a919e53dc2e2b3cb03db64a35d0917ff7ea934a9eb21939393ac789eb15812"
+      }
+    },
+    {
+      "name": "unicode_keys",
+      "input": "{\"id\":\"tool\",\"name\":\"Tool\",\"source_type\":\"PYTHON_CALLABLE\",\"source_id\":\"fn\",\"contract_version\":\"1\",\"owner\":\"host\",\"input_schema\":{\"\":1,\"𐀀\":2}}",
+      "expected": {
+        "server_structural_hash": "4fac401e42f1e8fd48ecafa02eb1f89a9f9164e002066ea6de8c4749b117ca76",
+        "server_semantic_hash": "b9c6f8402db0f8fb8c95ea22127cad2b59f043f6b39193607e6318568afe226f",
+        "local_contract_hash": "96a919e53dc2e2b3cb03db64a35d0917ff7ea934a9eb21939393ac789eb15812"
+      }
+    },
+    {
+      "name": "name_change",
+      "input": "{\"id\":\"tool\",\"name\":\"Renamed Tool\",\"source_type\":\"PYTHON_CALLABLE\",\"source_id\":\"fn\",\"contract_version\":\"1\",\"owner\":\"host\",\"input_schema\":{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"},\"b\":{\"type\":\"number\"}}}}",
+      "expected": {
+        "server_structural_hash": "c0f6fe1792796ea042b695b16ca819c859d3d9e7b9904687a01ce0ad7e90621a",
+        "server_semantic_hash": "b9c6f8402db0f8fb8c95ea22127cad2b59f043f6b39193607e6318568afe226f",
+        "local_contract_hash": "96a919e53dc2e2b3cb03db64a35d0917ff7ea934a9eb21939393ac789eb15812"
+      }
+    },
+    {
+      "name": "effect_change",
+      "input": "{\"id\":\"tool\",\"name\":\"Tool\",\"source_type\":\"PYTHON_CALLABLE\",\"source_id\":\"fn\",\"contract_version\":\"1\",\"owner\":\"host\",\"input_schema\":{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"},\"b\":{\"type\":\"number\"}}},\"effect\":\"WRITE\"}",
+      "expected": {
+        "server_structural_hash": "3ca4028a9add084913c5f332b334381ba816f7cffc5dceed0280f623dad09307",
+        "server_semantic_hash": "b9c6f8402db0f8fb8c95ea22127cad2b59f043f6b39193607e6318568afe226f",
+        "local_contract_hash": "b59ef1b5095af160aa100c82ab367b39affdac94e99979b7e906b4e892b3f899"
+      }
+    },
+    {
+      "name": "idempotency_change",
+      "input": "{\"id\":\"tool\",\"name\":\"Tool\",\"source_type\":\"PYTHON_CALLABLE\",\"source_id\":\"fn\",\"contract_version\":\"1\",\"owner\":\"host\",\"input_schema\":{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"},\"b\":{\"type\":\"number\"}}},\"idempotency\":{\"mode\":\"HEADER\",\"parameter\":\"Idempotency-Key\",\"guarantee\":\"PROVIDER_ENFORCED\",\"window_ms\":60000}}",
+      "expected": {
+        "server_structural_hash": "3ca4028a9add084913c5f332b334381ba816f7cffc5dceed0280f623dad09307",
+        "server_semantic_hash": "b9c6f8402db0f8fb8c95ea22127cad2b59f043f6b39193607e6318568afe226f",
+        "local_contract_hash": "5facb37c6c79dd96df8433ad6d14463b49f6c5ae0f75e173821b4a32a0323957"
+      }
+    },
+    {
+      "name": "retry_policy_change",
+      "input": "{\"id\":\"tool\",\"name\":\"Tool\",\"source_type\":\"PYTHON_CALLABLE\",\"source_id\":\"fn\",\"contract_version\":\"1\",\"owner\":\"host\",\"input_schema\":{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"},\"b\":{\"type\":\"number\"}}},\"retry_policy\":{\"allow_proven_pre_dispatch\":true}}",
+      "expected": {
+        "server_structural_hash": "3ca4028a9add084913c5f332b334381ba816f7cffc5dceed0280f623dad09307",
+        "server_semantic_hash": "b9c6f8402db0f8fb8c95ea22127cad2b59f043f6b39193607e6318568afe226f",
+        "local_contract_hash": "deaff397e857dfdc710bc3e3d0924e849f488edcccf38cf62083d68536aa7b11"
+      }
+    },
+    {
+      "name": "scope_identifier_change",
+      "input": "{\"id\":\"tool\",\"name\":\"Tool\",\"source_type\":\"PYTHON_CALLABLE\",\"source_id\":\"fn\",\"contract_version\":\"1\",\"owner\":\"host\",\"input_schema\":{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"},\"b\":{\"type\":\"number\"}}},\"scope_key_fn_identifier\":\"invoice:v2\"}",
+      "expected": {
+        "server_structural_hash": "3ca4028a9add084913c5f332b334381ba816f7cffc5dceed0280f623dad09307",
+        "server_semantic_hash": "b9c6f8402db0f8fb8c95ea22127cad2b59f043f6b39193607e6318568afe226f",
+        "local_contract_hash": "c8b12ef378809ec109fe6ddddeb5e7fc390b4adc0ba6296dc4936389f1664a9c"
+      }
+    }
+  ],
+  "rejected": [
+    {
+      "name": "duplicate_schema_key",
+      "input": "{\"id\":\"tool\",\"name\":\"Tool\",\"source_type\":\"PYTHON_CALLABLE\",\"source_id\":\"fn\",\"contract_version\":\"1\",\"owner\":\"host\",\"input_schema\":{\"a\":1,\"a\":2}}"
+    },
+    {
+      "name": "unsafe_integer",
+      "input": "{\"id\":\"tool\",\"name\":\"Tool\",\"source_type\":\"PYTHON_CALLABLE\",\"source_id\":\"fn\",\"contract_version\":\"1\",\"owner\":\"host\",\"input_schema\":{\"x\":9007199254740992}}"
+    },
+    {
+      "name": "missing_owner",
+      "input": "{\"id\":\"tool\",\"name\":\"Tool\",\"source_type\":\"PYTHON_CALLABLE\",\"source_id\":\"fn\",\"contract_version\":\"1\",\"input_schema\":true}"
+    },
+    {
+      "name": "invalid_provider_window",
+      "input": "{\"id\":\"tool\",\"name\":\"Tool\",\"source_type\":\"PYTHON_CALLABLE\",\"source_id\":\"fn\",\"contract_version\":\"1\",\"owner\":\"host\",\"input_schema\":true,\"idempotency\":{\"mode\":\"HEADER\",\"parameter\":\"Idempotency-Key\",\"guarantee\":\"PROVIDER_ENFORCED\",\"window_ms\":0}}"
+    },
+    {
+      "name": "null_idempotency",
+      "input": "{\"id\":\"tool\",\"name\":\"Tool\",\"source_type\":\"PYTHON_CALLABLE\",\"source_id\":\"fn\",\"contract_version\":\"1\",\"owner\":\"host\",\"input_schema\":true,\"idempotency\":null}"
+    },
+    {
+      "name": "unknown_field",
+      "input": "{\"id\":\"tool\",\"name\":\"Tool\",\"source_type\":\"PYTHON_CALLABLE\",\"source_id\":\"fn\",\"contract_version\":\"1\",\"owner\":\"host\",\"input_schema\":true,\"credential\":\"SECRET_CANARY\"}"
+    },
+    {
+      "name": "null_effect",
+      "input": "{\"id\":\"tool\",\"name\":\"Tool\",\"source_type\":\"PYTHON_CALLABLE\",\"source_id\":\"fn\",\"contract_version\":\"1\",\"owner\":\"host\",\"input_schema\":true,\"effect\":null}"
+    }
+  ]
+}

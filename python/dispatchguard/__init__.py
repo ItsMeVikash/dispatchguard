@@ -3,23 +3,32 @@
 from ._native import (
     DispatchDeniedError,
     DispatchGuardError,
+    DuplicateToolError,
+    InvalidContractError,
     InvalidInvocationError,
     InvalidPermitError,
     JournalUnavailableError,
     PanicContainedError,
     UnknownOutcomeError,
 )
+from .contract import ContractHashes, Idempotency, RetryPolicy, ToolContract
 from .runtime import HostContext, InvocationResult, Runtime
 
 __all__ = [
+    "ContractHashes",
     "DispatchDeniedError",
     "DispatchGuardError",
+    "DuplicateToolError",
     "HostContext",
+    "Idempotency",
+    "InvalidContractError",
     "InvalidInvocationError",
     "InvalidPermitError",
     "InvocationResult",
     "JournalUnavailableError",
     "PanicContainedError",
+    "RetryPolicy",
     "Runtime",
+    "ToolContract",
     "UnknownOutcomeError",
 ]

@@ -1,18 +1,17 @@
 use std::collections::HashSet;
 
 use dispatchguard_core::canonical::{CanonicalizationError, canonicalize_strict_json};
+use dispatchguard_core::contract::{ContractEffect, ToolContract};
 use dispatchguard_core::policy::{InvocationContext, ToolRegistration};
 use dispatchguard_core::runtime::{Runtime, RuntimeError};
-use dispatchguard_core::state::{Effect, ExecutionState, FailureSemantics, TenantId, ToolId};
+use dispatchguard_core::state::{Effect, ExecutionState, TenantId, ToolId};
 use rusqlite::Connection;
 
 fn runtime(path: &std::path::Path) -> Runtime {
     let runtime = Runtime::open(path, "key-1".to_owned(), vec![7; 32], HashSet::new()).unwrap();
     runtime
         .register(ToolRegistration {
-            tool_id: ToolId("tool".to_owned()),
-            effect: Effect::Unknown,
-            failure_semantics: FailureSemantics::Unknown,
+            contract: ToolContract::from_json(br#"{"id":"tool","name":"Tool","source_type":"PYTHON_CALLABLE","source_id":"tool","contract_version":"1","owner":"host","input_schema":true}"#).unwrap(),
             allowed_principals: HashSet::from(["alice".to_owned()]),
         })
         .unwrap();
@@ -25,6 +24,23 @@ fn context(principal: &str) -> InvocationContext {
         agent_id: "agent".to_owned(),
         tenant_id: TenantId("tenant".to_owned()),
     }
+}
+
+#[test]
+fn untrusted_annotation_cannot_lower_unknown_effect() {
+    let contract = ToolContract::from_json(br#"{"id":"tool","name":"Tool","source_type":"MCP","source_id":"server","contract_version":"1","owner":"host","input_schema":true,"annotations":{"readOnlyHint":true}}"#).unwrap();
+    assert_eq!(contract.effect(), ContractEffect::Unknown);
+    assert!(Effect::from(contract.effect()).is_effectful());
+}
+
+#[test]
+fn invalid_contract_error_redacts_canary() {
+    let canary = "CONTRACT_CANARY_911c";
+    let input = format!(
+        "{{\"id\":\"tool\",\"name\":\"Tool\",\"source_type\":\"PYTHON_CALLABLE\",\"source_id\":\"fn\",\"contract_version\":\"1\",\"owner\":\"host\",\"input_schema\":{{\"{canary}\":1,\"{canary}\":2}}}}"
+    );
+    let error = ToolContract::from_json(input.as_bytes()).unwrap_err();
+    assert!(!error.to_string().contains(canary));
 }
 
 #[test]

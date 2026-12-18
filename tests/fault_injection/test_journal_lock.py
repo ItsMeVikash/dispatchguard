@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from dispatchguard import HostContext, JournalUnavailableError, Runtime
+from dispatchguard import HostContext, JournalUnavailableError, Runtime, ToolContract
 
 
 def test_lock_fails_closed(tmp_path: Path) -> None:
@@ -20,8 +20,11 @@ def test_lock_fails_closed(tmp_path: Path) -> None:
         calls += 1
         return value
 
-    runtime.register("tool", target, effect="WRITE", failure_semantics="UNKNOWN",
-                     allowed_principals={"alice"}, scope_key=lambda _: "scope")
+    runtime.register(ToolContract(
+        id="tool", name="Tool", source_type="PYTHON_CALLABLE", source_id="tool",
+        contract_version="1", owner="tests", input_schema=True, effect="WRITE",
+        scope_key_fn_identifier="scope:v1",
+    ), target, allowed_principals={"alice"}, scope_key=lambda _: "scope")
     locker = subprocess.Popen(
         [sys.executable, "-c",
          ("import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); "

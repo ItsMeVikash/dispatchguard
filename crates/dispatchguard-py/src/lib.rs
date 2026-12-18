@@ -4,11 +4,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use dispatchguard_core::audit::AuditEvent;
+use dispatchguard_core::contract::{SourceType, ToolContract};
 use dispatchguard_core::policy::{InvocationContext, ToolRegistration};
 use dispatchguard_core::runtime::{DispatchPermit, ExecutionResult, Runtime, RuntimeError};
-use dispatchguard_core::state::{
-    Effect, ExecutionState, FailureSemantics, ResolutionOutcome, TenantId, ToolId,
-};
+use dispatchguard_core::state::{ExecutionState, ResolutionOutcome, TenantId, ToolId};
 use dispatchguard_core::strict_json::parse_strict_json;
 use pyo3::create_exception;
 use pyo3::exceptions::PyException;
@@ -17,6 +16,8 @@ use pyo3::types::{PyBytes, PyDict};
 
 create_exception!(_native, DispatchGuardError, PyException);
 create_exception!(_native, InvalidInvocationError, DispatchGuardError);
+create_exception!(_native, InvalidContractError, DispatchGuardError);
+create_exception!(_native, DuplicateToolError, DispatchGuardError);
 create_exception!(_native, DispatchDeniedError, DispatchGuardError);
 create_exception!(_native, JournalUnavailableError, DispatchGuardError);
 create_exception!(_native, UnknownOutcomeError, DispatchGuardError);
@@ -42,6 +43,12 @@ fn coded_error<T: pyo3::type_object::PyTypeInfo>(
 
 fn map_error(py: Python<'_>, error: RuntimeError) -> PyErr {
     match error {
+        RuntimeError::InvalidContract => {
+            coded_error::<InvalidContractError>(py, "INVALID_CONTRACT", "invalid tool contract")
+        }
+        RuntimeError::DuplicateTool => {
+            coded_error::<DuplicateToolError>(py, "DUPLICATE_TOOL", "tool already registered")
+        }
         RuntimeError::InvalidInvocation | RuntimeError::InvalidKey => {
             coded_error::<InvalidInvocationError>(py, "INVALID_INVOCATION", "invalid invocation")
         }
@@ -88,24 +95,6 @@ where
             "PANIC_CONTAINED",
             "native panic contained before dispatch",
         )),
-    }
-}
-
-fn parse_effect(effect: &str) -> Option<Effect> {
-    match effect {
-        "READ_ONLY" => Some(Effect::ReadOnly),
-        "WRITE" => Some(Effect::Write),
-        "DESTRUCTIVE" => Some(Effect::Destructive),
-        "UNKNOWN" => Some(Effect::Unknown),
-        _ => None,
-    }
-}
-
-fn parse_failure_semantics(value: &str) -> Option<FailureSemantics> {
-    match value {
-        "ATOMIC" => Some(FailureSemantics::Atomic),
-        "UNKNOWN" => Some(FailureSemantics::Unknown),
-        _ => None,
     }
 }
 
@@ -244,23 +233,26 @@ impl NativeRuntime {
     fn register(
         &self,
         py: Python<'_>,
-        tool_id: String,
-        effect: &str,
-        failure_semantics: &str,
+        contract: &Bound<'_, PyBytes>,
         allowed_principals: Vec<String>,
-    ) -> PyResult<()> {
-        let effect =
-            parse_effect(effect).ok_or_else(|| map_error(py, RuntimeError::InvalidInvocation))?;
-        let failure_semantics = parse_failure_semantics(failure_semantics)
-            .ok_or_else(|| map_error(py, RuntimeError::InvalidInvocation))?;
+    ) -> PyResult<(String, String, String)> {
+        let contract = contract.as_bytes().to_vec();
         let runtime = Arc::clone(&self.inner);
         catch_before(py, move || {
-            runtime.register(ToolRegistration {
-                tool_id: ToolId(tool_id),
-                effect,
-                failure_semantics,
+            let contract =
+                ToolContract::from_json(&contract).map_err(|_| RuntimeError::InvalidContract)?;
+            if contract.source_type() != SourceType::PythonCallable {
+                return Err(RuntimeError::InvalidContract);
+            }
+            let hashes = runtime.register(ToolRegistration {
+                contract,
                 allowed_principals: allowed_principals.into_iter().collect(),
-            })
+            })?;
+            Ok((
+                hashes.server_structural_hash.to_hex(),
+                hashes.server_semantic_hash.to_hex(),
+                hashes.local_contract_hash.to_hex(),
+            ))
         })
     }
 
@@ -380,6 +372,20 @@ impl NativeRuntime {
     }
 
     #[cfg(feature = "fault-injection")]
+    fn inject_panic_registration(
+        &self,
+        py: Python<'_>,
+        contract: &Bound<'_, PyBytes>,
+    ) -> PyResult<()> {
+        let contract = contract.as_bytes().to_vec();
+        catch_before(py, move || -> Result<(), RuntimeError> {
+            let _ =
+                ToolContract::from_json(&contract).map_err(|_| RuntimeError::InvalidContract)?;
+            panic!("injected during registration")
+        })
+    }
+
+    #[cfg(feature = "fault-injection")]
     fn inject_panic_after(&self, py: Python<'_>, permit: &NativePermit) -> PyResult<()> {
         let runtime = Arc::clone(&self.inner);
         let permit = Arc::clone(&permit.inner);
@@ -405,6 +411,11 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
         "InvalidInvocationError",
         py.get_type::<InvalidInvocationError>(),
     )?;
+    m.add(
+        "InvalidContractError",
+        py.get_type::<InvalidContractError>(),
+    )?;
+    m.add("DuplicateToolError", py.get_type::<DuplicateToolError>())?;
     m.add("DispatchDeniedError", py.get_type::<DispatchDeniedError>())?;
     m.add(
         "JournalUnavailableError",

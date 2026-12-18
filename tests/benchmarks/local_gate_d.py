@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 from time import perf_counter, perf_counter_ns
 
-from dispatchguard import HostContext, Runtime
+from dispatchguard import HostContext, Runtime, ToolContract
 
 
 def p95(samples: list[float]) -> float:
@@ -24,8 +24,13 @@ async def measure() -> None:
         runtime = await Runtime.open(root / "journal.sqlite", "key-1", key, set())
         for index in range(1000):
             runtime.register(
-                f"tool-{index}", lambda value: value, effect="READ_ONLY",
-                failure_semantics="ATOMIC", allowed_principals={"alice"},
+                ToolContract(
+                    id=f"tool-{index}", name=f"Tool {index}",
+                    source_type="PYTHON_CALLABLE", source_id=f"tool-{index}",
+                    contract_version="1", owner="benchmark", input_schema=True,
+                    effect="READ_ONLY", failure_semantics="ATOMIC",
+                    scope_key_fn_identifier="scope:v1",
+                ), lambda value: value, allowed_principals={"alice"},
                 scope_key=lambda _: "scope",
             )
         durations: list[float] = []

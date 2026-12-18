@@ -10,19 +10,24 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use crate::audit::AuditEvent;
+use crate::fingerprint::ContractHashes;
 use crate::journal::sqlite::{DispatchRecord, JournalError, SqliteJournal};
 use crate::policy::{
     InvocationContext, PolicyDecision, RegistrationError, ToolRegistration, ToolRegistry,
     evaluate_policy,
 };
 use crate::state::{
-    ExecutionState, FailureSemantics, InvocationId, ResolutionOutcome, RetryDecision, TenantId,
-    ToolId,
+    Effect, ExecutionState, FailureSemantics, InvocationId, ResolutionOutcome, RetryDecision,
+    TenantId, ToolId,
 };
 use crate::strict_json::parse_strict_json;
 
 #[derive(Debug, Error)]
 pub enum RuntimeError {
+    #[error("invalid tool contract")]
+    InvalidContract,
+    #[error("tool already registered")]
+    DuplicateTool,
     #[error("invalid or unknown tool invocation")]
     InvalidInvocation,
     #[error("dispatch denied")]
@@ -145,15 +150,14 @@ impl Runtime {
         Self::open(path, key_id, key, allowed_resolvers)
     }
 
-    pub fn register(&self, tool: ToolRegistration) -> Result<(), RuntimeError> {
+    pub fn register(&self, tool: ToolRegistration) -> Result<ContractHashes, RuntimeError> {
         self.registry
             .write()
             .map_err(|_| RuntimeError::Unavailable)?
             .register(tool)
             .map_err(|error| match error {
-                RegistrationError::InvalidRegistration | RegistrationError::DuplicateTool => {
-                    RuntimeError::InvalidInvocation
-                }
+                RegistrationError::InvalidRegistration => RuntimeError::InvalidContract,
+                RegistrationError::DuplicateTool => RuntimeError::DuplicateTool,
             })
     }
 
@@ -217,8 +221,9 @@ impl Runtime {
             scope_hmac: &scope_hmac,
             arguments_hmac: &arguments_hmac,
             hmac_key_id: &self.key_id,
-            effectful: tool.effect.is_effectful(),
-            failure_unknown: tool.failure_semantics == FailureSemantics::Unknown,
+            effectful: Effect::from(tool.contract.effect()).is_effectful(),
+            failure_unknown: FailureSemantics::from(tool.contract.failure_semantics())
+                == FailureSemantics::Unknown,
         };
         self.journal
             .record_dispatching(&record)
@@ -237,8 +242,9 @@ impl Runtime {
             agent_id: context.agent_id.clone(),
             arguments_hmac,
             hmac_key_id: self.key_id.clone(),
-            effectful: tool.effect.is_effectful(),
-            failure_unknown: tool.failure_semantics == FailureSemantics::Unknown,
+            effectful: Effect::from(tool.contract.effect()).is_effectful(),
+            failure_unknown: FailureSemantics::from(tool.contract.failure_semantics())
+                == FailureSemantics::Unknown,
             consumed: AtomicBool::new(false),
             finalized: AtomicBool::new(false),
         })
@@ -362,7 +368,7 @@ mod tests {
 
     use super::*;
     use crate::policy::ToolRegistration;
-    use crate::state::{Effect, TenantId};
+    use crate::state::TenantId;
 
     fn context(principal: &str, tenant: &str) -> InvocationContext {
         InvocationContext {
@@ -382,9 +388,7 @@ mod tests {
         .unwrap();
         runtime
             .register(ToolRegistration {
-                tool_id: ToolId("refund".to_owned()),
-                effect: Effect::Unknown,
-                failure_semantics: FailureSemantics::Unknown,
+                contract: crate::contract::ToolContract::from_json(br#"{"id":"refund","name":"Refund","source_type":"PYTHON_CALLABLE","source_id":"refund","contract_version":"1","owner":"host","input_schema":true}"#).unwrap(),
                 allowed_principals: HashSet::from(["alice".to_owned()]),
             })
             .unwrap();

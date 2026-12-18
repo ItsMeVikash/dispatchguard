@@ -3,17 +3,16 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+use dispatchguard_core::contract::ToolContract;
 use dispatchguard_core::policy::{InvocationContext, ToolRegistration};
 use dispatchguard_core::runtime::{Runtime, RuntimeError};
-use dispatchguard_core::state::{Effect, ExecutionState, FailureSemantics, TenantId, ToolId};
+use dispatchguard_core::state::{ExecutionState, TenantId, ToolId};
 
 fn runtime(path: &Path) -> Runtime {
     let runtime = Runtime::open(path, "key-1".to_owned(), vec![7; 32], HashSet::new()).unwrap();
     runtime
         .register(ToolRegistration {
-            tool_id: ToolId("tool".to_owned()),
-            effect: Effect::Unknown,
-            failure_semantics: FailureSemantics::Unknown,
+            contract: ToolContract::from_json(br#"{"id":"tool","name":"Tool","source_type":"PYTHON_CALLABLE","source_id":"tool","contract_version":"1","owner":"host","input_schema":true}"#).unwrap(),
             allowed_principals: HashSet::from(["alice".to_owned()]),
         })
         .unwrap();

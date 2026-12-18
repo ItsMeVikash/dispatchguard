@@ -6,9 +6,10 @@ The workspace is pinned to Rust 1.100 as the initial toolchain floor. Dependency
 | --- | --- | --- |
 | `rusqlite` | Local durable SQLite journal, using bundled SQLite | MIT |
 | `serde_json` | Strict JSON input boundary | MIT OR Apache-2.0 |
+| `serde` with `derive` | Typed contract field admission after strict JSON parsing | MIT OR Apache-2.0 |
 | `serde_json_canonicalizer` | RFC 8785 bytes after strict admission; `ryu-js` is its only new transitive dependency | MIT (`ryu-js`: Apache-2.0 OR BSL-1.0, resolved under Apache-2.0) |
 | `thiserror` | Typed core errors | MIT OR Apache-2.0 |
-| `hmac`, `sha2` | Keyed argument and guard correlation | MIT OR Apache-2.0 |
+| `hmac`, `sha2` | Keyed argument/guard correlation and SHA-256 contract fingerprints | MIT OR Apache-2.0 |
 | `zeroize` | Clearing key material in Rust memory | Apache-2.0 OR MIT |
 | `uuid` | Invocation identifiers | Apache-2.0 OR MIT |
 | `pyo3` | Thin native Python binding with `abi3-py311` | MIT OR Apache-2.0 |
