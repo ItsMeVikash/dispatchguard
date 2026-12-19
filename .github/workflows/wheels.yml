@@ -23,10 +23,8 @@ jobs:
         with:
           python-version: '3.11'
       - uses: dtolnay/rust-toolchain@stable
-      - name: Check Rust canonical JSON and contract hash vectors
-        run: |
-          cargo test -p dispatchguard-core --test canonical_json
-          cargo test -p dispatchguard-core --test contract_hashes
+      - name: Test Rust workspace
+        run: cargo test --workspace
       - name: Build wheel
         uses: PyO3/maturin-action@v1
         with:
@@ -34,16 +32,35 @@ jobs:
           args: --release --out dist
           target: ${{ matrix.target }}
           manylinux: auto
-      - name: Clean install and FFI tests
+      - name: Clean install and full Python suite
         shell: bash
         run: |
           python -m venv wheel-test
           if [[ "$RUNNER_OS" == "Windows" ]]; then
-            wheel-test/Scripts/python -m pip install pytest rfc8785==0.1.4
-            wheel-test/Scripts/python -m pip install dist/*.whl
-            wheel-test/Scripts/python -m pytest tests/ffi tests/conformance/test_canonical_json.py tests/conformance/test_contract_hashes.py -q
+            test_python=wheel-test/Scripts/python
           else
-            wheel-test/bin/python -m pip install pytest rfc8785==0.1.4
-            wheel-test/bin/python -m pip install dist/*.whl
-            wheel-test/bin/python -m pytest tests/ffi tests/conformance/test_canonical_json.py tests/conformance/test_contract_hashes.py -q
+            test_python=wheel-test/bin/python
           fi
+          "$test_python" -m pip install pytest rfc8785==0.1.4
+          "$test_python" -m pip install dist/*.whl
+          "$test_python" -m pytest tests -q
+      - name: Build test-only panic-injection wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          command: build
+          args: --release --features fault-injection --out dist-fault
+          target: ${{ matrix.target }}
+          manylinux: auto
+      - name: Verify panic containment in isolated install
+        shell: bash
+        run: |
+          python -m venv wheel-test-fault
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            test_python=wheel-test-fault/Scripts/python
+          else
+            test_python=wheel-test-fault/bin/python
+          fi
+          "$test_python" -m pip install pytest
+          "$test_python" -m pip install dist-fault/*.whl
+          "$test_python" -c "from dispatchguard import _native; assert hasattr(_native.NativeRuntime, 'inject_panic_before')"
+          "$test_python" -m pytest tests/ffi/test_panic_injection.py -q

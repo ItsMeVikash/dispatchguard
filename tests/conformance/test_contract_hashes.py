@@ -8,7 +8,7 @@ import pytest
 from reference.contract_hashes import compute_contract_hashes
 
 VECTORS = json.loads(
-    (Path(__file__).parent / "vectors" / "contract_hashes.json").read_text()
+    (Path(__file__).parent / "vectors" / "contract_hashes.json").read_text(encoding="utf-8")
 )
 
 
