@@ -6,7 +6,7 @@
 
 - [x] 2.1 Update `.github/workflows/wheels.yml` so each ADR-0008 target runs `cargo test --workspace` before wheel validation and full `pytest -q` after a clean normal-wheel install. Preserve FFI, security, fault, and conformance tests and fail each job if any test fails; refer to [design.md](design.md) and the [Gherkin scenarios](specs/walking-skeleton-delivery/spec.md).
 - [x] 2.2 In `.github/workflows/wheels.yml`, build a separate `fault-injection` wheel for each target, clean-install it in an isolated test environment, assert the feature is present, and run `tests/ffi/test_panic_injection.py` without allowing its normal-wheel skip to count as a pass. Do not upload or publish this test-only wheel. Preserve ADR-0005 panic semantics across the existing PyO3 → core boundary; no production FFI behavior changes.
-- [ ] 2.3 Inspect all three wheel job logs after a pushed run. Resolve each portability failure with a focused fix and corresponding regression assertion; do not skip or weaken security, fault, unknown-outcome, redaction, or zero-target-invocation cases to make CI green.
+- [x] 2.3 Inspect all three wheel job logs after a pushed run. Resolve each portability failure with a focused fix and corresponding regression assertion; do not skip or weaken security, fault, unknown-outcome, redaction, or zero-target-invocation cases to make CI green.
 
 ## 3. Publish evidence-based readiness status
 
@@ -18,4 +18,4 @@
 
 - [x] 4.1 Run `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo deny check`, and `cargo audit`; use a writable advisory cache if the local sandbox cannot lock the default one. Record tool-access limitations distinctly from security findings.
 - [x] 4.2 Run `maturin develop`, full `pytest -q`, `pytest tests/fault_injection tests/conformance -q`, Ruff, and strict mypy in Python 3.11; verify the fault-injection feature test in its separate build.
-- [ ] 4.3 Run `openspec validate cross-platform-validation-hardening --strict`, verify the scenarios against CI logs and documentation, and record any platform still red as a blocker before proposing sync or archive.
+- [x] 4.3 Run `openspec validate cross-platform-validation-hardening --strict`, verify the scenarios against CI logs and documentation, and record any platform still red as a blocker before proposing sync or archive.

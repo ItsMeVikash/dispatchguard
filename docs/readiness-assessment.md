@@ -8,7 +8,7 @@ The [Rust core](../crates/dispatchguard-core/src/runtime.rs) and [SQLite journal
 
 Local verification on 2026-12-19 passed Rust formatting, Clippy, workspace tests, full Python pytest (62 passed, one normal-build skip for the feature-gated panic test), Ruff, strict mypy, `cargo deny check`, and `cargo audit` against the then-current RustSec database. Passing checks do not prove absence of defects. Existing bounded canonicalization and contract-hash fuzz campaigns are recorded in [validation.md](validation.md); they are not exhaustive. The separate panic-injection test passed on a feature-gated local wheel in the earlier validation record.
 
-The most recent pre-fix [three-platform wheel run](https://github.com/ItsMeVikash/dispatchguard/actions/runs/50316059393) passed Linux x86_64 and macOS arm64 but failed Windows x86_64 during Python test collection because the contract vector loader decoded UTF-8 text using cp1252. The current-binary Windows claim remains unverified until a new run passes. The approved [delivery delta](../openspec/changes/cross-platform-validation-hardening/specs/walking-skeleton-delivery/spec.md) requires full Rust and Python suites and a feature-gated panic test on all three targets; that expanded run has not yet completed.
+The pre-fix [three-platform wheel run](https://github.com/ItsMeVikash/dispatchguard/actions/runs/50316059393) passed Linux and macOS but failed Windows during Python test collection because the contract vector loader decoded UTF-8 text using cp1252. The repaired [full-suite wheel run](https://github.com/ItsMeVikash/dispatchguard/actions/runs/50453447105) passed Linux x86_64, macOS arm64, and Windows x86_64: each job passed the Rust workspace suite, clean-installed the normal wheel, passed full Python pytest (62 passed and one expected normal-build skip), and passed the panic-injection test from a separate feature-gated wheel (one passed). This evidence covers the current binary's claimed wheel targets; it does not complete the missing P0 controls or release criteria. The approved [delivery delta](../openspec/changes/cross-platform-validation-hardening/specs/walking-skeleton-delivery/spec.md) defines this test gate.
 
 ## P0 requirement status
 
@@ -27,12 +27,12 @@ The most recent pre-fix [three-platform wheel run](https://github.com/ItsMeVikas
 | FR-009 | Global/per-tool concurrency limits and bounded queues are absent. | Not implemented |
 | FR-010 | `max_output_bytes` is declared in contracts but not enforced during invocation. | Not implemented |
 | FR-011 | Redacted audit metadata exists; full event fields and delivery/spool semantics are absent. | Partial |
-| FR-012 | Three versioned JCS-based hashes and Rust/Python vectors exist; current Windows vector CI is red. | Implemented locally; platform evidence incomplete |
+| FR-012 | Three versioned JCS-based hashes and Rust/Python vectors exist; the current full-suite wheel matrix passes all three targets. | Implemented for the current slice |
 | FR-013 | SQLite write-ahead dispatch and crash recovery exist; the full journal interface and remaining reliability behavior are pending. | Partial |
 | FR-014 | Minimal unresolved-action guard and authorized `resolve()` exist for the callable path. | Implemented for the current path |
 | FR-015 | Framework adapter is absent. | Not implemented |
 | FR-016 | Per-hash drift policy and review API are absent. | Not implemented |
-| FR-022 | Rust core, PyO3 bindings, typed errors, panic tests, and wheels exist; current three-platform wheel evidence is not green. | Partial |
+| FR-022 | Rust core, PyO3 bindings, typed errors, panic tests, and the current three-platform wheel test matrix pass; later P0 integration and release evidence remain open. | Partial |
 
 The absence of JSON Schema validation, approvals, and execution limits makes the current build unsuitable as a general authorization boundary for high-impact tools. The host must still enforce its own identity and source-system permissions. [OWASP's agentic tool guidance](https://genai.owasp.org/agentic-applications-2026/asi02-tool-misuse-and-exploitation/) calls for least privilege and action-level approval for high-impact actions; these remain later DispatchGuard work. The local SQLite journal assumes a single process or writer and does not provide multi-replica deduplication.
 
@@ -42,9 +42,9 @@ The local [Gate D script](../tests/benchmarks/local_gate_d.py) on macOS arm64, P
 
 ## Release and adoption blockers
 
-- The current Windows wheel validation must pass, and the expanded full-suite/panic matrix must run successfully for each claimed platform.
+- The current three-platform full-suite/panic wheel matrix passes, but future binaries and any additional claimed platforms require their own green evidence.
 - Missing P0 behavior in the table must be implemented and validated, including the official MCP adapter and one framework adapter before broad plugin claims.
 - PRD section 17 requires a threat model, stable evidence tables and error definitions, benchmark results, supply-chain review, SBOM, trusted publishing, and a license/dependency review. The repository currently has no `LICENSE`; [GitHub explains](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository) that public visibility alone does not grant open-source reuse rights.
-- Gate C needs independent developer integrations; Gate E needs preference evidence from those participants. Neither has been evaluated. Gate D's historical walking-skeleton evidence does not prove the current contract-hash binary passes the matrix. Gates A and B were retired by the owner.
+- Gate C needs independent developer integrations; Gate E needs preference evidence from those participants. Neither has been evaluated. Gate D's historical walking-skeleton evidence is separate from the current binary's green wheel matrix. Gates A and B were retired by the owner.
 
 The next product build step after this validation repair is the PRD's trusted policy and approval path. Later adapter integration must preserve the core's permit, authorization, uncertainty, and redaction rules; no current result establishes that MCP or framework integrations meet them.
