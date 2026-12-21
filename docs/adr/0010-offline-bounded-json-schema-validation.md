@@ -6,7 +6,7 @@
 
 ## Context
 
-FR-004 requires Draft 2020-12 argument validation before policy and dispatch. The current core only parses strict JSON, and the Python API raises `InvalidInvocationError` for invalid input even though PRD §5.4 defines `REJECTED_INVALID`. Schema references, regular expressions, and input size can make a synchronous validation boundary expensive or unexpectedly network dependent. This decision follows the owner answers in [grill-qa.md](../../openspec/changes/json-schema-argument-validation/grill-qa.md).
+FR-004 requires Draft 2020-12 argument validation before policy and dispatch. The current core only parses strict JSON, and the Python API raises `InvalidInvocationError` for invalid input even though PRD §5.4 defines `REJECTED_INVALID`. Schema references, regular expressions, and input size can make a synchronous validation boundary expensive or unexpectedly network dependent. This decision follows the owner answers in [grill-qa.md](../../openspec/changes/archive/2026-12-21-json-schema-argument-validation/grill-qa.md).
 
 ## Decision
 

@@ -1,6 +1,6 @@
 # Locked decisions — JSON Schema argument validation
 
-These owner answers govern the proposal, specs, design, and tasks for this change. The [PRD](../../../docs/PRD.md) remains authoritative.
+These owner answers govern the proposal, specs, design, and tasks for this change. The [PRD](../../../../docs/PRD.md) remains authoritative.
 
 ## 1. Change scope
 

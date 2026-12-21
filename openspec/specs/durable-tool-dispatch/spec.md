@@ -38,7 +38,8 @@ The core SHALL derive identity and effect classification from trusted host regis
 - **THEN** the core refuses the operation and no second target invocation occurs
 
 ### Requirement: Execution states preserve certainty
-The core SHALL enforce legal state transitions through one transition function. It SHALL report `UNKNOWN_AFTER_DISPATCH` with an explicit unknown flag whenever an effectful call may have reached the target but lacks a definitive outcome. It SHALL NOT report such a call as a confirmed failure.
+
+The core SHALL enforce legal state transitions through one transition function. It SHALL move invalid invocations from `CREATED` to terminal `REJECTED_INVALID` before policy or dispatch, returning a redacted result with no dispatch journal row or permit. It SHALL report `UNKNOWN_AFTER_DISPATCH` with an explicit unknown flag whenever an effectful call may have reached the target but lacks a definitive outcome. It SHALL NOT report such a call as a confirmed failure.
 
 #### Scenario: Response lost after callable begins
 - **WHEN** an effectful callable may have acted and its definitive result is lost
@@ -49,8 +50,12 @@ The core SHALL enforce legal state transitions through one transition function. 
 - **THEN** the core returns a typed error and does not silently change the state
 
 #### Scenario: Invalid request
-- **WHEN** an unknown tool or invalid strict JSON arguments are submitted
-- **THEN** the call is rejected before dispatch and the callable invocation count is zero
+- **WHEN** an unknown tool, invalid strict JSON, or schema-invalid arguments are submitted
+- **THEN** the call returns `REJECTED_INVALID` before policy and dispatch, creates no dispatch journal row or permit, and the callable invocation count is zero
+
+#### Scenario: Rejected request does not weaken later certainty
+- **WHEN** an invalid invocation is followed by a separate authorized effectful invocation whose outcome becomes ambiguous
+- **THEN** only the invalid invocation is `REJECTED_INVALID`; the later outcome remains `UNKNOWN_AFTER_DISPATCH` with replay blocked under the existing guard
 
 ### Requirement: Ambiguous effectful calls block replay until authenticated resolution
 The core SHALL persist an `UnresolvedAction` keyed by `(tenant_id, tool_id, scope_key)` after an effectful `UNKNOWN_AFTER_DISPATCH`, `CANCELLED_AFTER_DISPATCH`, or `FAILED_REPORTED` with trusted `failure_semantics = UNKNOWN`. The default retry decision SHALL be `DENY_RETRY`. The block SHALL survive restart and SHALL be cleared only through `resolve()` by an authenticated host actor with a recorded outcome of `APPLIED`, `NOT_APPLIED`, or `ABANDONED`.

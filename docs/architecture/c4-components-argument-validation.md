@@ -1,6 +1,6 @@
 # Argument validation component boundary
 
-This C4 component view shows the proposed FR-004 path inside one host process. DispatchGuard is an embedded library; its Rust crates are components of that process, not separate deployed services. The [OpenSpec design](../../openspec/changes/json-schema-argument-validation/design.md) defines behavior.
+This C4 component view shows the proposed FR-004 path inside one host process. DispatchGuard is an embedded library; its Rust crates are components of that process, not separate deployed services. The [OpenSpec design](../../openspec/changes/archive/2026-12-21-json-schema-argument-validation/design.md) defines behavior.
 
 ```mermaid
 C4Component

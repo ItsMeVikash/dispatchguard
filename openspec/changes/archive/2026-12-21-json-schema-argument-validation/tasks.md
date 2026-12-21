@@ -1,6 +1,6 @@
 ## 1. Dependency and limits
 
-- [ ] 1.1 For FR-004 and [ADR-0010](../../../docs/adr/0010-offline-bounded-json-schema-validation.md), inspect current Rust validator releases with `cargo search`/`cargo info`; verify Draft 2020-12 meta-schema, offline reference handling, linear-time regex configuration, Rust 1.100, Apache-2.0-compatible transitive licenses, and `cargo deny`/`cargo audit`. Justify the exact crate and minimal features in [design.md](design.md), then add it to `crates/dispatchguard-core/Cargo.toml` and commit the resulting `Cargo.lock` during an authorized commit.
+- [x] 1.1 For FR-004 and [ADR-0010](../../../../docs/adr/0010-offline-bounded-json-schema-validation.md), inspect current Rust validator releases with `cargo search`/`cargo info`; verify Draft 2020-12 meta-schema, offline reference handling, linear-time regex configuration, Rust 1.100, Apache-2.0-compatible transitive licenses, and `cargo deny`/`cargo audit`. Justify the exact crate and minimal features in [design.md](design.md), then add it to `crates/dispatchguard-core/Cargo.toml` and commit the resulting `Cargo.lock` during an authorized commit.
 - [x] 1.2 Add representative schema/argument fixtures and a 1,000-tool measurement under `tests/benchmarks/`; choose fixed size/depth defaults from the results, verify the PRD p95 budget, and record the numbers and test environment in `docs/validation.md` before accepting the limits in [design.md](design.md).
 
 ## 2. Rust core validation
@@ -12,7 +12,7 @@
 
 ## 3. Native and Python boundary
 
-- [x] 3.1 Update `crates/dispatchguard-py/src/lib.rs` to expose tool-aware prevalidation and core-issued rejected results through thin PyO3 conversion, release the GIL for validation, and preserve [ADR-0005](../../../docs/adr/0005-ffi-errors-panics-and-gil.md) panic classification. This crosses Rust core → binding only to transport bytes and typed results, not to duplicate schema logic; add FFI tests for redaction and panics.
+- [x] 3.1 Update `crates/dispatchguard-py/src/lib.rs` to expose tool-aware prevalidation and core-issued rejected results through thin PyO3 conversion, release the GIL for validation, and preserve [ADR-0005](../../../../docs/adr/0005-ffi-errors-panics-and-gil.md) panic classification. This crosses Rust core → binding only to transport bytes and typed results, not to duplicate schema logic; add FFI tests for redaction and panics.
 - [x] 3.2 Update `python/dispatchguard/runtime.py`, `_native.pyi`, and public result typing so the async callable path validates before the trusted scope callback, schedules native work off the event loop, returns `REJECTED_INVALID` for ordinary invalid invocations, and retains typed exceptions for programmer/operational errors. This crosses binding → Python only for API scheduling and conversion; add Python tests for migration and callback non-invocation under the [native-boundary delta](specs/native-python-boundary/spec.md).
 
 ## 4. Conformance and security evidence
@@ -23,6 +23,6 @@
 
 ## 5. Documentation and verification
 
-- [x] 5.1 Update `README.md` and `docs/` for the Draft 2020-12 safety profile, measured size/depth defaults, `format` semantics, the `REJECTED_INVALID` API migration, and local-only performance limits. Reference [ADR-0010](../../../docs/adr/0010-offline-bounded-json-schema-validation.md), the [C4 component diagram](../../../docs/architecture/c4-components-argument-validation.md), and the [Gherkin-style specs](specs/argument-schema-validation/spec.md); keep release readiness evidence honest.
+- [x] 5.1 Update `README.md` and `docs/` for the Draft 2020-12 safety profile, measured size/depth defaults, `format` semantics, the `REJECTED_INVALID` API migration, and local-only performance limits. Reference [ADR-0010](../../../../docs/adr/0010-offline-bounded-json-schema-validation.md), the [C4 component diagram](../../../../docs/architecture/c4-components-argument-validation.md), and the [Gherkin-style specs](specs/argument-schema-validation/spec.md); keep release readiness evidence honest.
 - [x] 5.2 Run `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo deny check`, `cargo audit`, Python 3.11 `maturin develop`, full `pytest -q`, fault/conformance pytest, Ruff, strict mypy, and strict OpenSpec validation. Preserve all existing fault tests. Record any tool-access limits separately from findings.
-- [ ] 5.3 After an authorized push, verify the complete Rust, Python, and feature-gated panic wheel jobs on Linux x86_64, macOS arm64, and Windows x86_64; update validation evidence and readiness status without claiming P0 or release completion. Verify the FR-004 scenarios and touched AGENTS.md invariants before sync/archive.
+- [x] 5.3 After an authorized push, verify the complete Rust, Python, and feature-gated panic wheel jobs on Linux x86_64, macOS arm64, and Windows x86_64; update validation evidence and readiness status without claiming P0 or release completion. Verify the FR-004 scenarios and touched AGENTS.md invariants before sync/archive.

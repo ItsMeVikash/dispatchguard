@@ -8,7 +8,7 @@ Define trusted contract registration, safe defaults, and the callable registrati
 
 ### Requirement: Trusted explicit contracts are registered atomically
 
-The Rust core SHALL register a developer-owned ToolContract with stable, nonempty `id`, `name`, `source_type`, `source_id`, `contract_version`, and `owner`, and a present strict-JSON `input_schema`. It SHALL accept JSON Schema boolean or object roots, an optional output schema, and optional description, title, annotations, structural extensions, metadata, limits, scope identifier, idempotency, and retry policy. It SHALL strictly parse every JSON-bearing field and reject malformed or duplicate-key JSON and unsafe numeric values before registry insertion. The core SHALL compute the three contract hashes before insertion, SHALL keep the trusted principal allowlist separate from contract data, and SHALL reject duplicate tool IDs even when their version changes. Full JSON Schema 2020-12 validation and argument validation are outside this requirement.
+The Rust core SHALL register a developer-owned ToolContract with stable, nonempty `id`, `name`, `source_type`, `source_id`, `contract_version`, and `owner`, and a present strict-JSON `input_schema`. It SHALL accept Draft 2020-12 boolean or object schema roots, an optional output schema, and optional description, title, annotations, structural extensions, metadata, limits, scope identifier, idempotency, and retry policy. It SHALL strictly parse every JSON-bearing field and reject malformed or duplicate-key JSON and unsafe numeric values before registry insertion. It SHALL validate input and optional output schema documents against Draft 2020-12, treating absent `$schema` as that draft and rejecting explicit other dialects. The v1 self-contained safety profile SHALL allow local `$ref`/`$defs` but SHALL reject external network or file references, unknown schema keywords, and regex patterns requiring backtracking. The core SHALL compile and retain the input validator, compute the three contract hashes, keep the trusted principal allowlist separate from contract data, and reject duplicate tool IDs even when their version changes. Registration SHALL be atomic: no target or contract is retained after any validation failure.
 
 #### Scenario: Complete callable contract is registered
 - **WHEN** a trusted host registers a valid `PYTHON_CALLABLE` contract and a nonempty principal allowlist
@@ -29,6 +29,26 @@ The Rust core SHALL register a developer-owned ToolContract with stable, nonempt
 #### Scenario: MCP contract through callable registration
 - **WHEN** a host attempts to register `source_type=MCP` with the current Python callable target path
 - **THEN** registration rejects the mismatch and the target invocation count is zero
+
+#### Scenario: Invalid Draft 2020-12 schema
+- **WHEN** an input or output schema contains a malformed standard keyword value such as `"type": "not-a-type"`
+- **THEN** registration returns a typed redacted error, no contract is inserted, and the target invocation count is zero
+
+#### Scenario: Unsupported dialect
+- **WHEN** a schema declares an older or unknown `$schema` dialect
+- **THEN** registration rejects the contract before target retention
+
+#### Scenario: Self-contained reference
+- **WHEN** a valid schema refers to its own `$defs` using a local `$ref`
+- **THEN** registration succeeds and the referenced rule is enforced at invocation
+
+#### Scenario: External reference
+- **WHEN** a schema refers to a network URL or file path outside the registered document
+- **THEN** registration rejects it without fetching that resource or retaining the target
+
+#### Scenario: Unknown keyword or backtracking pattern
+- **WHEN** a schema contains a misspelled keyword or a `pattern` requiring backtracking
+- **THEN** registration rejects the contract with a redacted error and the target invocation count is zero
 
 ### Requirement: Trusted safety fields retain conservative defaults
 
