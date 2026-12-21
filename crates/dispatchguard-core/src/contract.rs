@@ -5,8 +5,9 @@ use serde_json::Value;
 use std::fmt;
 use thiserror::Error;
 
+use crate::schema::{MAX_JSON_DEPTH, MAX_SCHEMA_BYTES};
 use crate::state::{Effect, FailureSemantics, ToolId};
-use crate::strict_json::parse_strict_json;
+use crate::strict_json::parse_bounded_json;
 
 pub const DEFAULT_SCOPE_IDENTIFIER: &str = "DEFAULT_PER_PRINCIPAL";
 const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
@@ -271,7 +272,8 @@ impl ToolContract {
 
     /// Parse and validate a complete contract. Errors never contain input data.
     pub fn from_json(input: &[u8]) -> Result<Self, ContractError> {
-        let value = parse_strict_json(input).map_err(|_| ContractError::Invalid)?;
+        let value = parse_bounded_json(input, MAX_SCHEMA_BYTES, MAX_JSON_DEPTH)
+            .map_err(|_| ContractError::Invalid)?;
         let raw: RawToolContract =
             serde_json::from_value(value).map_err(|_| ContractError::Invalid)?;
         if !nonempty(&raw.id)

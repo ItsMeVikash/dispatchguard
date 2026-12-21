@@ -80,10 +80,10 @@ def test_invalid_and_denied_never_call_target(tmp_path: Path) -> None:
 
     runtime.register(tool_contract("UNKNOWN"), target, allowed_principals={"alice"},
                      scope_key=lambda _: "scope")
-    with pytest.raises(InvalidInvocationError) as invalid:
-        asyncio.run(runtime.invoke("tool", {"value": 2**53},
-                                   HostContext("alice", "agent", "tenant")))
-    assert invalid.value.code == "INVALID_INVOCATION"
+    invalid = asyncio.run(runtime.invoke("tool", {"value": 2**53},
+                                         HostContext("alice", "agent", "tenant")))
+    assert invalid.state == "REJECTED_INVALID"
+    assert invalid.reason_code == "INVALID_INVOCATION"
     with pytest.raises(DispatchDeniedError) as denied:
         asyncio.run(runtime.invoke("tool", {"value": 1},
                                    HostContext("bob", "agent", "tenant")))
@@ -91,6 +91,48 @@ def test_invalid_and_denied_never_call_target(tmp_path: Path) -> None:
     assert calls == 0
     connection = sqlite3.connect(tmp_path / "journal.sqlite")
     assert connection.execute("SELECT COUNT(*) FROM invocations").fetchone() == (0,)
+
+
+def test_schema_rejection_precedes_scope_and_dispatch(tmp_path: Path) -> None:
+    runtime = make_runtime(tmp_path)
+    calls = 0
+    scopes = 0
+
+    def target(**_: object) -> None:
+        nonlocal calls
+        calls += 1
+
+    def scope(_: dict[str, object]) -> str:
+        nonlocal scopes
+        scopes += 1
+        return "scope"
+
+    contract = replace(tool_contract(), input_schema={
+        "$defs": {"positive": {"type": "integer", "minimum": 1}},
+        "type": "object", "properties": {"amount": {"$ref": "#/$defs/positive"}},
+        "required": ["amount"],
+    })
+    runtime.register(contract, target, allowed_principals={"alice"}, scope_key=scope)
+    context = HostContext("alice", "agent", "tenant")
+    rejected = asyncio.run(runtime.invoke("tool", {"amount": 0}, context))
+    assert rejected.state == "REJECTED_INVALID"
+    assert rejected.reason_code == "INVALID_INVOCATION"
+    assert rejected.unknown is False
+    assert rejected.retry_decision == "DENY_RETRY"
+    assert scopes == calls == 0
+    unknown = asyncio.run(runtime.invoke("missing", {"amount": 1}, context))
+    assert unknown.state == "REJECTED_INVALID"
+    assert scopes == calls == 0
+    assert sqlite3.connect(tmp_path / "journal.sqlite").execute(
+        "SELECT COUNT(*) FROM invocations").fetchone() == (0,)
+    with pytest.raises(InvalidInvocationError):
+        runtime._native.begin("tool", b'{"amount":0}', "scope", "alice", "agent", "tenant")
+    too_large = asyncio.run(runtime.invoke("tool", {"padding": "x" * 1_048_576}, context))
+    assert too_large.state == "REJECTED_INVALID"
+    assert scopes == calls == 0
+    success = asyncio.run(runtime.invoke("tool", {"amount": 1}, context))
+    assert success.state == "SUCCEEDED"
+    assert scopes == calls == 1
 
 
 def test_native_rejects_duplicate_json_and_reused_permit(tmp_path: Path) -> None:

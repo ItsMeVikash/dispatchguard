@@ -7,5 +7,6 @@ pub mod fingerprint;
 pub mod journal;
 pub mod policy;
 pub mod runtime;
+pub mod schema;
 pub mod state;
 pub mod strict_json;

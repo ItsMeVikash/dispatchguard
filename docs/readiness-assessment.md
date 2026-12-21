@@ -19,7 +19,7 @@ The pre-fix [three-platform wheel run](https://github.com/ItsMeVikash/dispatchgu
 | FR-001 | Trusted, explicit callable contracts register with stable IDs. | Implemented for the callable path |
 | FR-002 | Sync Python callable runs through an async-facing host API; async target execution and full cancellation/deadline semantics are pending. | Partial |
 | FR-003 | Official MCP SDK adapter and negotiation are absent. | Not implemented |
-| FR-004 | Strict JSON admission exists; JSON Schema 2020-12 argument validation against `input_schema` is absent. | Partial |
+| FR-004 | Draft 2020-12 input validation passes local tests in the active FR-004 change; three-platform current-binary CI and full verification remain pending. | Partial |
 | FR-005 | Core principal allowlist denies by default; policy interface, timeout, and bound approvals are absent. | Partial |
 | FR-006 | Core represents unknown outcomes and sets the unknown flag. | Implemented for the current path |
 | FR-007 | Unresolved-action guard blocks ambiguous effectful replay; the complete retry matrix and framework behavior are pending. | Partial |
@@ -34,7 +34,7 @@ The pre-fix [three-platform wheel run](https://github.com/ItsMeVikash/dispatchgu
 | FR-016 | Per-hash drift policy and review API are absent. | Not implemented |
 | FR-022 | Rust core, PyO3 bindings, typed errors, panic tests, and the current three-platform wheel test matrix pass; later P0 integration and release evidence remain open. | Partial |
 
-The absence of JSON Schema validation, approvals, and execution limits makes the current build unsuitable as a general authorization boundary for high-impact tools. The host must still enforce its own identity and source-system permissions. [OWASP's agentic tool guidance](https://genai.owasp.org/agentic-applications-2026/asi02-tool-misuse-and-exploitation/) calls for least privilege and action-level approval for high-impact actions; these remain later DispatchGuard work. The local SQLite journal assumes a single process or writer and does not provide multi-replica deduplication.
+The absence of approvals and execution limits, together with pending cross-platform FR-004 verification, makes the current build unsuitable as a general authorization boundary for high-impact tools. The host must still enforce its own identity and source-system permissions. [OWASP's agentic tool guidance](https://genai.owasp.org/agentic-applications-2026/asi02-tool-misuse-and-exploitation/) calls for least privilege and action-level approval for high-impact actions; these remain later DispatchGuard work. The local SQLite journal assumes a single process or writer and does not provide multi-replica deduplication.
 
 ## Performance evidence and limits
 

@@ -118,9 +118,37 @@ pub fn parse_strict_json(input: &[u8]) -> Result<Value, serde_json::Error> {
     serde_json::from_slice::<StrictValue>(input).map(|value| value.0)
 }
 
+/// Parse bounded untrusted JSON before schema validation or compilation.
+#[derive(Debug, thiserror::Error)]
+#[error("invalid JSON")]
+pub struct StrictJsonError;
+
+pub fn parse_bounded_json(
+    input: &[u8],
+    max_bytes: usize,
+    max_depth: usize,
+) -> Result<Value, StrictJsonError> {
+    if input.len() > max_bytes {
+        return Err(StrictJsonError);
+    }
+    let value = parse_strict_json(input).map_err(|_| StrictJsonError)?;
+    let mut pending = vec![(&value, 1usize)];
+    while let Some((node, depth)) = pending.pop() {
+        if depth > max_depth {
+            return Err(StrictJsonError);
+        }
+        match node {
+            Value::Array(items) => pending.extend(items.iter().map(|item| (item, depth + 1))),
+            Value::Object(items) => pending.extend(items.values().map(|item| (item, depth + 1))),
+            _ => {}
+        }
+    }
+    Ok(value)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::parse_strict_json;
+    use super::{parse_bounded_json, parse_strict_json};
     use proptest::prelude::*;
 
     #[test]
@@ -141,6 +169,13 @@ mod tests {
             assert!(parse_strict_json(input.as_bytes()).is_err());
         }
         assert!(parse_strict_json(br#""9007199254740992""#).is_ok());
+    }
+
+    #[test]
+    fn bounded_parser_rejects_bytes_and_depth() {
+        assert!(parse_bounded_json(br#"{"x":1}"#, 6, 64).is_err());
+        assert!(parse_bounded_json(br#"{"x":1}"#, 7, 2).is_ok());
+        assert!(parse_bounded_json(br#"{"x":1}"#, 7, 1).is_err());
     }
 
     proptest! {

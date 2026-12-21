@@ -11,3 +11,4 @@
 | [0007](0007-python-and-rust-version-policy.md) | Python and Rust version policy | accepted | 2026-12-17 |
 | [0008](0008-first-wheel-matrix.md) | First wheel matrix | accepted | 2026-12-17 |
 | [0009](0009-versioned-tool-contract-fingerprints.md) | Versioned ToolContract fingerprints | accepted | 2026-12-18 |
+| [0010](0010-offline-bounded-json-schema-validation.md) | Offline bounded JSON Schema validation boundary | accepted | 2026-12-19 |

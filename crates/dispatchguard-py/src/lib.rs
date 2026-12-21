@@ -171,6 +171,11 @@ impl NativeResult {
     }
 
     #[getter]
+    fn reason_code(&self) -> Option<&'static str> {
+        self.inner.reason_code
+    }
+
+    #[getter]
     fn audit_event<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         audit_dict(py, &self.inner.audit_event)
     }
@@ -262,6 +267,57 @@ impl NativeRuntime {
             parse_strict_json(&arguments)
                 .map(|_| ())
                 .map_err(|_| RuntimeError::InvalidInvocation)
+        })
+    }
+
+    fn validate_tool(
+        &self,
+        py: Python<'_>,
+        tool_id: String,
+        arguments: &Bound<'_, PyBytes>,
+        principal_id: String,
+        agent_id: String,
+        tenant_id: String,
+    ) -> PyResult<Option<NativeResult>> {
+        let runtime = Arc::clone(&self.inner);
+        let arguments = arguments.as_bytes().to_vec();
+        catch_before(py, move || {
+            let tool_id = ToolId(tool_id);
+            match runtime.validate_for_tool(&tool_id, &arguments) {
+                Ok(()) => Ok(None),
+                Err(RuntimeError::InvalidInvocation) => {
+                    let context = InvocationContext {
+                        principal_id,
+                        agent_id,
+                        tenant_id: TenantId(tenant_id),
+                    };
+                    runtime
+                        .reject_invalid(&tool_id, Some(&arguments), &context)
+                        .map(|inner| Some(NativeResult { inner }))
+                }
+                Err(error) => Err(error),
+            }
+        })
+    }
+
+    fn reject_invalid(
+        &self,
+        py: Python<'_>,
+        tool_id: String,
+        principal_id: String,
+        agent_id: String,
+        tenant_id: String,
+    ) -> PyResult<NativeResult> {
+        let runtime = Arc::clone(&self.inner);
+        catch_before(py, move || {
+            let context = InvocationContext {
+                principal_id,
+                agent_id,
+                tenant_id: TenantId(tenant_id),
+            };
+            runtime
+                .reject_invalid(&ToolId(tool_id), None, &context)
+                .map(|inner| NativeResult { inner })
         })
     }
 

@@ -1,7 +1,9 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use crate::contract::ToolContract;
 use crate::fingerprint::{ContractHashes, compute_contract_hashes};
+use crate::schema::CompiledSchema;
 use crate::state::{TenantId, ToolId};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,6 +24,7 @@ pub struct RegisteredTool {
     pub contract: ToolContract,
     pub hashes: ContractHashes,
     pub allowed_principals: HashSet<String>,
+    pub input_validator: Arc<CompiledSchema>,
 }
 
 #[derive(Debug, Default)]
@@ -45,6 +48,13 @@ impl ToolRegistry {
         if self.tools.contains_key(tool.contract.id()) {
             return Err(RegistrationError::DuplicateTool);
         }
+        let input_validator = Arc::new(
+            CompiledSchema::compile(&tool.contract.input_schema)
+                .map_err(|_| RegistrationError::InvalidRegistration)?,
+        );
+        if let Some(output) = &tool.contract.output_schema {
+            CompiledSchema::compile(output).map_err(|_| RegistrationError::InvalidRegistration)?;
+        }
         let hashes = compute_contract_hashes(&tool.contract)
             .map_err(|_| RegistrationError::InvalidRegistration)?;
         self.tools.insert(
@@ -53,6 +63,7 @@ impl ToolRegistry {
                 contract: tool.contract,
                 hashes,
                 allowed_principals: tool.allowed_principals,
+                input_validator,
             },
         );
         Ok(hashes)

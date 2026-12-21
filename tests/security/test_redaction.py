@@ -78,6 +78,54 @@ def test_rejected_contract_does_not_expose_canary(tmp_path: Path) -> None:
     ).fetchone() == (0,)
 
 
+def test_schema_rejection_redacts_argument_and_skips_target(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture,
+) -> None:
+    key = tmp_path / "key"
+    key.write_bytes(b"K" * 32)
+    runtime = Runtime(tmp_path / "journal.sqlite", "key-1", key, set())
+    calls = 0
+
+    def target(**_: object) -> None:
+        nonlocal calls
+        calls += 1
+
+    runtime.register(ToolContract(
+        id="tool", name="Tool", source_type="PYTHON_CALLABLE", source_id="tool",
+        contract_version="1", owner="tests",
+        input_schema={"type": "object", "properties": {"secret": {"type": "integer"}}},
+    ), target, allowed_principals={"alice"})
+    canary = "REJECTED_ARGUMENT_SECRET_729"
+    rejected = asyncio.run(runtime.invoke("tool", {"secret": canary},
+                                          HostContext("alice", "agent", "tenant")))
+    assert rejected.state == "REJECTED_INVALID"
+    assert rejected.reason_code == "INVALID_INVOCATION"
+    assert calls == 0
+    rows = sqlite3.connect(tmp_path / "journal.sqlite").execute(
+        "SELECT * FROM invocations").fetchall()
+    assert rows == []
+    assert canary not in repr(rejected) + repr(rows) + caplog.text
+
+
+def test_backtracking_schema_is_rejected_before_target_retention(tmp_path: Path) -> None:
+    key = tmp_path / "key"
+    key.write_bytes(b"K" * 32)
+    runtime = Runtime(tmp_path / "journal.sqlite", "key-1", key, set())
+    canary = "REGEX_SECRET_148"
+    contract = ToolContract(
+        id="tool", name="Tool", source_type="PYTHON_CALLABLE", source_id="tool",
+        contract_version="1", owner="tests",
+        input_schema={"type": "object", "properties": {
+            "value": {"type": "string", "pattern": "(a)\\1"}}},
+        metadata={"secret": canary},
+    )
+    with pytest.raises(InvalidContractError) as error:
+        runtime.register(contract, lambda **_: None, allowed_principals={"alice"})
+    assert canary not in str(error.value)
+    assert sqlite3.connect(tmp_path / "journal.sqlite").execute(
+        "SELECT COUNT(*) FROM invocations").fetchone() == (0,)
+
+
 def test_contract_repr_redacts_sensitive_fields() -> None:
     contract = ToolContract(
         id="tool", name="Tool", source_type="PYTHON_CALLABLE", source_id="fn",

@@ -30,6 +30,7 @@ class InvocationResult:
     unresolved_record_id: int | None
     value: Any | None
     audit_event: Mapping[str, Any]
+    reason_code: str | None
 
 
 @dataclass(frozen=True)
@@ -44,6 +45,7 @@ def _result(native: Any, value: Any | None) -> InvocationResult:
         retry_decision=native.retry_decision, unknown=native.unknown,
         unresolved_record_id=native.unresolved_record_id, value=value,
         audit_event=native.audit_event,
+        reason_code=native.reason_code,
     )
 
 
@@ -118,11 +120,16 @@ class Runtime:
         try:
             encoded = json.dumps(arguments, allow_nan=False, separators=(",", ":")).encode()
         except (TypeError, ValueError, OverflowError):
-            raise _invalid() from None
+            native = await asyncio.to_thread(self._native.reject_invalid, tool_id,
+                context.principal_id, context.agent_id, context.tenant_id)
+            return _result(native, None)
+        rejected = await asyncio.to_thread(self._native.validate_tool, tool_id, encoded,
+            context.principal_id, context.agent_id, context.tenant_id)
+        if rejected is not None:
+            return _result(rejected, None)
         registered = self._tools.get(tool_id)
         if registered is None:
-            raise _invalid()
-        await asyncio.to_thread(self._native.validate, encoded)
+            raise RuntimeError("native and Python tool registries differ")
         scope_arguments: dict[str, Any] = json.loads(encoded)
         if registered.scope_key is None:
             scope = "default-principal\x00" + context.principal_id

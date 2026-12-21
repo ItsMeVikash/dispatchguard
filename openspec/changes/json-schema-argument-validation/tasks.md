@@ -1,0 +1,28 @@
+## 1. Dependency and limits
+
+- [ ] 1.1 For FR-004 and [ADR-0010](../../../docs/adr/0010-offline-bounded-json-schema-validation.md), inspect current Rust validator releases with `cargo search`/`cargo info`; verify Draft 2020-12 meta-schema, offline reference handling, linear-time regex configuration, Rust 1.100, Apache-2.0-compatible transitive licenses, and `cargo deny`/`cargo audit`. Justify the exact crate and minimal features in [design.md](design.md), then add it to `crates/dispatchguard-core/Cargo.toml` and commit the resulting `Cargo.lock` during an authorized commit.
+- [x] 1.2 Add representative schema/argument fixtures and a 1,000-tool measurement under `tests/benchmarks/`; choose fixed size/depth defaults from the results, verify the PRD p95 budget, and record the numbers and test environment in `docs/validation.md` before accepting the limits in [design.md](design.md).
+
+## 2. Rust core validation
+
+- [x] 2.1 Implement `crates/dispatchguard-core/src/schema.rs` for the [argument-schema-validation spec](specs/argument-schema-validation/spec.md): Draft 2020-12 meta-schema checks, self-contained references, known-keyword profile, annotation-only `format`, linear-time `pattern`/`patternProperties`, and compiled offline validators. Add focused unit tests for each accepted and rejected profile case.
+- [x] 2.2 Add bounded strict JSON parsing and size/depth rejection in `crates/dispatchguard-core/src/strict_json.rs`, with property tests and boundary tests for arbitrary nesting, duplicate keys, unsafe numbers, and oversized input. Keep typed errors redacted.
+- [x] 2.3 Update `crates/dispatchguard-core/src/contract.rs` and `policy.rs` registration so both schema documents are validated and the compiled input validator is retained atomically with the trusted contract; preserve the three hash field sets and duplicate-ID rejection from the [trusted-contract delta](specs/trusted-tool-contracts/spec.md).
+- [x] 2.4 Update `crates/dispatchguard-core/src/runtime.rs` and `audit.rs` so every native entry point checks the registered schema before policy/permit/dispatch and produces core-owned `CREATED → REJECTED_INVALID`, `DENY_RETRY`, `unknown=false`, generic reason, and a redacted in-memory audit event for invalid invocation input. Preserve journal, guard, policy, and permit invariants in the [durable-dispatch delta](specs/durable-tool-dispatch/spec.md); add Rust tests asserting zero target calls and no dispatch row.
+
+## 3. Native and Python boundary
+
+- [x] 3.1 Update `crates/dispatchguard-py/src/lib.rs` to expose tool-aware prevalidation and core-issued rejected results through thin PyO3 conversion, release the GIL for validation, and preserve [ADR-0005](../../../docs/adr/0005-ffi-errors-panics-and-gil.md) panic classification. This crosses Rust core → binding only to transport bytes and typed results, not to duplicate schema logic; add FFI tests for redaction and panics.
+- [x] 3.2 Update `python/dispatchguard/runtime.py`, `_native.pyi`, and public result typing so the async callable path validates before the trusted scope callback, schedules native work off the event loop, returns `REJECTED_INVALID` for ordinary invalid invocations, and retains typed exceptions for programmer/operational errors. This crosses binding → Python only for API scheduling and conversion; add Python tests for migration and callback non-invocation under the [native-boundary delta](specs/native-python-boundary/spec.md).
+
+## 4. Conformance and security evidence
+
+- [x] 4.1 Add shared Draft 2020-12 conformance fixtures in `tests/conformance/` covering boolean schemas, required/type/range, local `$defs`, schema meta-invalid cases, denied external refs, annotation-only `format`, and unknown keywords. Assert the Rust core and Python-facing API agree on accept/reject outcomes and zero target calls for invalid cases.
+- [x] 4.2 Extend `tests/security/` with canary secrets in schemas and rejected arguments, malformed and oversized input, adversarial regex, denied/guard-blocked calls, and direct native bypass attempts. Assert no canary in results, audit events, journal rows, logs, or errors and no permit/target invocation for invalid calls; retain unknown-outcome and recovery assertions.
+- [x] 4.3 Add a bounded `cargo fuzz` target for schema/argument JSON admission and property tests for parse/validation no-panic behavior. Run a recorded coverage-guided campaign and keep only stable seeds. Check that no fuzz input causes network/file access or a pre-dispatch panic.
+
+## 5. Documentation and verification
+
+- [x] 5.1 Update `README.md` and `docs/` for the Draft 2020-12 safety profile, measured size/depth defaults, `format` semantics, the `REJECTED_INVALID` API migration, and local-only performance limits. Reference [ADR-0010](../../../docs/adr/0010-offline-bounded-json-schema-validation.md), the [C4 component diagram](../../../docs/architecture/c4-components-argument-validation.md), and the [Gherkin-style specs](specs/argument-schema-validation/spec.md); keep release readiness evidence honest.
+- [x] 5.2 Run `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo deny check`, `cargo audit`, Python 3.11 `maturin develop`, full `pytest -q`, fault/conformance pytest, Ruff, strict mypy, and strict OpenSpec validation. Preserve all existing fault tests. Record any tool-access limits separately from findings.
+- [ ] 5.3 After an authorized push, verify the complete Rust, Python, and feature-gated panic wheel jobs on Linux x86_64, macOS arm64, and Windows x86_64; update validation evidence and readiness status without claiming P0 or release completion. Verify the FR-004 scenarios and touched AGENTS.md invariants before sync/archive.

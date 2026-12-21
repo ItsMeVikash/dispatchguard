@@ -1,0 +1,16 @@
+{
+  "cases": [
+    {"name": "required-valid", "schema": {"type": "object", "properties": {"amount": {"type": "integer", "minimum": 1}}, "required": ["amount"]}, "arguments": {"amount": 2}, "valid": true},
+    {"name": "required-missing", "schema": {"type": "object", "properties": {"amount": {"type": "integer", "minimum": 1}}, "required": ["amount"]}, "arguments": {}, "valid": false},
+    {"name": "local-ref-range", "schema": {"$defs": {"positive": {"type": "integer", "minimum": 1}}, "type": "object", "properties": {"amount": {"$ref": "#/$defs/positive"}}, "required": ["amount"]}, "arguments": {"amount": 0}, "valid": false},
+    {"name": "boolean-true", "schema": true, "arguments": {"x": "anything"}, "valid": true},
+    {"name": "boolean-false", "schema": false, "arguments": {}, "valid": false},
+    {"name": "format-annotation", "schema": {"type": "object", "properties": {"email": {"type": "string", "format": "email"}}}, "arguments": {"email": "not an email"}, "valid": true}
+  ],
+  "invalid_schemas": [
+    {"type": "not-a-type"},
+    {"typ": "object"},
+    {"$ref": "https://example.com/schema.json"},
+    {"pattern": "(a)\\1"}
+  ]
+}

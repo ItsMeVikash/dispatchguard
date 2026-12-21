@@ -16,11 +16,12 @@ use crate::policy::{
     InvocationContext, PolicyDecision, RegistrationError, ToolRegistration, ToolRegistry,
     evaluate_policy,
 };
+use crate::schema::{MAX_ARGUMENT_BYTES, MAX_JSON_DEPTH};
 use crate::state::{
     Effect, ExecutionState, FailureSemantics, InvocationId, ResolutionOutcome, RetryDecision,
     TenantId, ToolId,
 };
-use crate::strict_json::parse_strict_json;
+use crate::strict_json::parse_bounded_json;
 
 #[derive(Debug, Error)]
 pub enum RuntimeError {
@@ -96,6 +97,7 @@ pub struct ExecutionResult {
     pub unknown: bool,
     pub audit_event: AuditEvent,
     pub unresolved_record_id: Option<i64>,
+    pub reason_code: Option<&'static str>,
 }
 
 pub struct Runtime {
@@ -172,6 +174,64 @@ impl Runtime {
         Ok(mac.finalize().into_bytes().to_vec())
     }
 
+    pub fn validate_for_tool(
+        &self,
+        tool_id: &ToolId,
+        arguments: &[u8],
+    ) -> Result<(), RuntimeError> {
+        let parsed = parse_bounded_json(arguments, MAX_ARGUMENT_BYTES, MAX_JSON_DEPTH)
+            .map_err(|_| RuntimeError::InvalidInvocation)?;
+        let registry = self.registry()?;
+        let tool = registry
+            .get(tool_id)
+            .ok_or(RuntimeError::InvalidInvocation)?;
+        if tool.input_validator.is_valid(&parsed) {
+            Ok(())
+        } else {
+            Err(RuntimeError::InvalidInvocation)
+        }
+    }
+
+    pub fn reject_invalid(
+        &self,
+        tool_id: &ToolId,
+        arguments: Option<&[u8]>,
+        context: &InvocationContext,
+    ) -> Result<ExecutionResult, RuntimeError> {
+        let state = ExecutionState::Created
+            .transition(ExecutionState::RejectedInvalid)
+            .map_err(|_| RuntimeError::Unavailable)?;
+        let invocation_id = Self::new_invocation_id();
+        let arguments_hmac = match arguments {
+            Some(bytes) => self.hmac(bytes)?,
+            None => Vec::new(),
+        };
+        let retry = RetryDecision::DenyRetry;
+        let event = AuditEvent {
+            event_id: Uuid::new_v4(),
+            invocation_id: invocation_id.clone(),
+            tool_id: tool_id.clone(),
+            tenant_id: context.tenant_id.clone(),
+            principal_id: context.principal_id.clone(),
+            agent_id: context.agent_id.clone(),
+            state,
+            retry_decision: Some(retry),
+            unknown: false,
+            arguments_hmac,
+            hmac_key_id: self.key_id.clone(),
+            timestamp: std::time::SystemTime::now(),
+        };
+        Ok(ExecutionResult {
+            invocation_id,
+            state,
+            retry_decision: retry,
+            unknown: false,
+            audit_event: event,
+            unresolved_record_id: None,
+            reason_code: Some("INVALID_INVOCATION"),
+        })
+    }
+
     /// Perform all core checks and durable persistence before allowing an adapter to start.
     pub fn begin(
         &self,
@@ -200,8 +260,13 @@ impl Runtime {
         if self.journal_broken.load(Ordering::Acquire) {
             return Err(RuntimeError::JournalBeforeDispatch);
         }
-        if scope_key.is_empty() || parse_strict_json(arguments).is_err() {
+        if scope_key.is_empty() {
             return Err(RuntimeError::InvalidInvocation);
+        }
+        match self.validate_for_tool(tool_id, arguments) {
+            Ok(()) => {}
+            Err(RuntimeError::InvalidInvocation) => return Err(RuntimeError::InvalidInvocation),
+            Err(_) => return Err(RuntimeError::Denied),
         }
         let tool = self
             .registry()
@@ -312,6 +377,7 @@ impl Runtime {
                     Some(RetryDecision::DenyRetry),
                 ),
                 unresolved_record_id: None,
+                reason_code: None,
             });
         }
         let unresolved_record_id = if needs_guard {
@@ -332,6 +398,7 @@ impl Runtime {
             unknown,
             audit_event: permit.audit_event(state, Some(retry)),
             unresolved_record_id,
+            reason_code: None,
         })
     }
 
@@ -419,6 +486,39 @@ mod tests {
             ),
             Err(RuntimeError::InvalidInvocation)
         ));
+        let connection = Connection::open(path).unwrap();
+        let count: i64 = connection
+            .query_row("SELECT COUNT(*) FROM invocations", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(count, 0);
+    }
+
+    #[test]
+    fn schema_invalid_result_has_no_permit_or_dispatch_row() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("journal.sqlite");
+        let runtime = open_runtime(&path);
+        let tool = ToolId("bounded".to_owned());
+        runtime.register(ToolRegistration {
+            contract: crate::contract::ToolContract::from_json(br#"{"id":"bounded","name":"Bounded","source_type":"PYTHON_CALLABLE","source_id":"bounded","contract_version":"1","owner":"host","input_schema":{"type":"object","required":["amount"],"properties":{"amount":{"type":"integer","minimum":1}}}}"#).unwrap(),
+            allowed_principals: HashSet::from(["alice".to_owned()]),
+        }).unwrap();
+        let alice = context("alice", "t1");
+        let invalid = br#"{"amount":0}"#;
+        assert!(matches!(
+            runtime.validate_for_tool(&tool, invalid),
+            Err(RuntimeError::InvalidInvocation)
+        ));
+        assert!(matches!(
+            runtime.begin(&tool, invalid, "scope", &alice),
+            Err(RuntimeError::InvalidInvocation)
+        ));
+        let result = runtime
+            .reject_invalid(&tool, Some(invalid), &alice)
+            .unwrap();
+        assert_eq!(result.state, ExecutionState::RejectedInvalid);
+        assert_eq!(result.reason_code, Some("INVALID_INVOCATION"));
+        assert!(!result.unknown);
         let connection = Connection::open(path).unwrap();
         let count: i64 = connection
             .query_row("SELECT COUNT(*) FROM invocations", [], |row| row.get(0))
