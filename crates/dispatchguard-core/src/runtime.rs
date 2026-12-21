@@ -755,7 +755,35 @@ impl Runtime {
                     })
                     .unwrap_or(false)
         });
-        if tool.hashes != request.hashes || tool.policy_version != request.policy_version {
+        let current_binding_matches = self
+            .approval_signer
+            .same_binding(
+                tool.hashes.server_structural_hash.as_bytes(),
+                request.hashes.server_structural_hash.as_bytes(),
+            )
+            .map_err(|_| RuntimeError::Unavailable)?
+            & self
+                .approval_signer
+                .same_binding(
+                    tool.hashes.server_semantic_hash.as_bytes(),
+                    request.hashes.server_semantic_hash.as_bytes(),
+                )
+                .map_err(|_| RuntimeError::Unavailable)?
+            & self
+                .approval_signer
+                .same_binding(
+                    tool.hashes.local_contract_hash.as_bytes(),
+                    request.hashes.local_contract_hash.as_bytes(),
+                )
+                .map_err(|_| RuntimeError::Unavailable)?
+            & self
+                .approval_signer
+                .same_binding(
+                    tool.policy_version.as_bytes(),
+                    request.policy_version.as_bytes(),
+                )
+                .map_err(|_| RuntimeError::Unavailable)?;
+        if !current_binding_matches {
             self.pending_approvals
                 .lock()
                 .map_err(|_| RuntimeError::Unavailable)?
