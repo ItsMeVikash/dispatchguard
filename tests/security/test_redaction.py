@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pytest
 from dispatchguard import (
-    DispatchDeniedError,
     HostContext,
     InvalidContractError,
     Runtime,
@@ -48,10 +47,10 @@ def test_canaries_stay_out_of_journal_audit_logs_and_errors(
     arguments["fail"] = True
     failure = asyncio.run(runtime.invoke("tool", arguments, context))
     assert failure.state == "FAILED_REPORTED"
-    with pytest.raises(DispatchDeniedError) as blocked:
-        asyncio.run(runtime.invoke("tool", arguments, context))
+    blocked = asyncio.run(runtime.invoke("tool", arguments, context))
+    assert blocked.state == "DENIED"
     diagnostics = json.dumps([success.audit_event, failure.audit_event])
-    diagnostics += str(blocked.value) + caplog.text
+    diagnostics += repr(blocked) + caplog.text
     connection = sqlite3.connect(tmp_path / "journal.sqlite")
     for table in ("invocations", "unresolved_actions"):
         diagnostics += repr(connection.execute(f"SELECT * FROM {table}").fetchall())
@@ -135,3 +134,41 @@ def test_contract_repr_redacts_sensitive_fields() -> None:
     )
     assert "SCHEMA_SECRET_13" not in repr(contract)
     assert "META_SECRET_44" not in repr(contract)
+
+
+def test_approval_request_token_and_metadata_remain_out_of_runtime_surfaces(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture,
+) -> None:
+    key = tmp_path / "key"
+    key.write_bytes(b"K" * 32)
+    runtime = Runtime(tmp_path / "journal.sqlite", "key-1", key, set())
+    calls = 0
+
+    def target(secret: str) -> str:
+        nonlocal calls
+        calls += 1
+        return "OUTPUT_SECRET_5e2"
+
+    runtime.register(ToolContract(
+        id="approved", name="Approved", source_type="PYTHON_CALLABLE",
+        source_id="approved", contract_version="1", owner="tests", input_schema=True,
+    ), target, allowed_principals={"alice"},
+        policy=lambda *_: "REQUIRE_APPROVAL", policy_version="v1",
+        allowed_approvers={"tenant": {"ops"}})
+    context = HostContext("alice", "agent", "tenant",
+                          {"private": "METADATA_SECRET_8f1"})
+    pending = asyncio.run(runtime.invoke(
+        "approved", {"secret": "ARGUMENT_SECRET_51c"}, context))
+    assert pending.state == "AWAITING_APPROVAL" and calls == 0
+    token = asyncio.run(runtime.issue_approval(
+        pending.invocation_id, HostContext("ops", "agent", "tenant")))
+    denied = asyncio.run(runtime.resume(
+        pending.invocation_id, token + "modified",
+        {"secret": "ARGUMENT_SECRET_51c"}, context))
+    assert denied.state == "DENIED" and calls == 0
+    diagnostics = repr(pending) + repr(denied) + caplog.text
+    connection = sqlite3.connect(tmp_path / "journal.sqlite")
+    for table in ("invocations", "unresolved_actions", "approval_nonces"):
+        diagnostics += repr(connection.execute(f"SELECT * FROM {table}").fetchall())
+    for canary in ("ARGUMENT_SECRET_51c", "METADATA_SECRET_8f1", token):
+        assert canary not in diagnostics

@@ -12,9 +12,10 @@ from ._native import (
     UnknownOutcomeError,
 )
 from .contract import ContractHashes, Idempotency, RetryPolicy, ToolContract
-from .runtime import HostContext, InvocationResult, Runtime
+from .runtime import ApprovalRequest, HostContext, InvocationResult, Runtime
 
 __all__ = [
+    "ApprovalRequest",
     "ContractHashes",
     "DispatchDeniedError",
     "DispatchGuardError",

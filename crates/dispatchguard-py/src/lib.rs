@@ -1,18 +1,192 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, RwLock, mpsc};
+use std::time::Duration;
 
 use dispatchguard_core::audit::AuditEvent;
 use dispatchguard_core::contract::{SourceType, ToolContract};
-use dispatchguard_core::policy::{InvocationContext, ToolRegistration};
-use dispatchguard_core::runtime::{DispatchPermit, ExecutionResult, Runtime, RuntimeError};
+use dispatchguard_core::policy::{
+    BUILTIN_POLICY_VERSION, InvocationContext, PolicyDecision, PolicyEvaluator, ToolRegistration,
+};
+use dispatchguard_core::runtime::{
+    BeginOutcome, DispatchPermit, ExecutionResult, Runtime, RuntimeError,
+};
 use dispatchguard_core::state::{ExecutionState, ResolutionOutcome, TenantId, ToolId};
-use dispatchguard_core::strict_json::parse_strict_json;
+use dispatchguard_core::strict_json::{parse_bounded_json, parse_strict_json};
 use pyo3::create_exception;
 use pyo3::exceptions::PyException;
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict};
+
+const MAX_POLICY_METADATA_BYTES: usize = 16_384;
+
+struct PythonPolicy {
+    callback: Arc<Py<PyAny>>,
+    pool: Arc<PolicyWorkerPool>,
+    in_flight: Arc<AtomicUsize>,
+    capacity: usize,
+    timeout: Duration,
+}
+
+struct PolicyJob {
+    callback: Arc<Py<PyAny>>,
+    context: String,
+    arguments: String,
+    reply: mpsc::SyncSender<Option<String>>,
+    in_flight: Arc<AtomicUsize>,
+}
+
+struct PolicyWorker {
+    sender: mpsc::SyncSender<PolicyJob>,
+    reserved: Arc<AtomicBool>,
+}
+
+#[derive(Default)]
+struct PolicyWorkerPool {
+    workers: RwLock<Vec<PolicyWorker>>,
+    next_worker: AtomicUsize,
+}
+
+impl PolicyWorkerPool {
+    fn ensure_capacity(&self, capacity: usize) -> Result<(), RuntimeError> {
+        let mut workers = self
+            .workers
+            .write()
+            .map_err(|_| RuntimeError::Unavailable)?;
+        while workers.len() < capacity {
+            let (sender, receiver) = mpsc::sync_channel::<PolicyJob>(1);
+            let reserved = Arc::new(AtomicBool::new(false));
+            let worker_reserved = Arc::clone(&reserved);
+            std::thread::Builder::new()
+                .name("dispatchguard-policy".to_owned())
+                .spawn(move || {
+                    while let Ok(job) = receiver.recv() {
+                        let decision = catch_unwind(AssertUnwindSafe(|| {
+                            Python::attach(|py| {
+                                job.callback
+                                    .bind(py)
+                                    .call1((job.context, job.arguments))
+                                    .ok()
+                                    .and_then(|value| value.extract::<String>().ok())
+                            })
+                        }))
+                        .ok()
+                        .flatten();
+                        job.in_flight.fetch_sub(1, Ordering::AcqRel);
+                        worker_reserved.store(false, Ordering::Release);
+                        let _ = job.reply.send(decision);
+                    }
+                })
+                .map_err(|_| RuntimeError::Unavailable)?;
+            workers.push(PolicyWorker { sender, reserved });
+        }
+        Ok(())
+    }
+
+    fn dispatch(&self, job: PolicyJob) -> Result<(), PolicyJob> {
+        let Ok(workers) = self.workers.read() else {
+            return Err(job);
+        };
+        let count = workers.len();
+        if count == 0 {
+            return Err(job);
+        }
+        let start = self.next_worker.fetch_add(1, Ordering::Relaxed) % count;
+        let mut pending = job;
+        for offset in 0..count {
+            let worker = &workers[(start + offset) % count];
+            if worker
+                .reserved
+                .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+                .is_err()
+            {
+                continue;
+            }
+            match worker.sender.try_send(pending) {
+                Ok(()) => return Ok(()),
+                Err(mpsc::TrySendError::Full(job) | mpsc::TrySendError::Disconnected(job)) => {
+                    worker.reserved.store(false, Ordering::Release);
+                    pending = job;
+                }
+            }
+        }
+        Err(pending)
+    }
+}
+
+impl PythonPolicy {
+    fn new(
+        callback: Py<PyAny>,
+        pool: Arc<PolicyWorkerPool>,
+        capacity: usize,
+        timeout: Duration,
+    ) -> Result<Self, RuntimeError> {
+        pool.ensure_capacity(capacity)?;
+        Ok(Self {
+            callback: Arc::new(callback),
+            pool,
+            in_flight: Arc::new(AtomicUsize::new(0)),
+            capacity,
+            timeout,
+        })
+    }
+}
+
+impl std::fmt::Debug for PythonPolicy {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("PythonPolicy")
+    }
+}
+
+impl PolicyEvaluator for PythonPolicy {
+    fn evaluate(
+        &self,
+        context: &InvocationContext,
+        _contract: &ToolContract,
+        arguments: &serde_json::Value,
+    ) -> PolicyDecision {
+        if self
+            .in_flight
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |active| {
+                (active < self.capacity).then_some(active + 1)
+            })
+            .is_err()
+        {
+            return PolicyDecision::Deny;
+        }
+        let encoded_context = serde_json::json!({
+            "principal_id": context.principal_id,
+            "agent_id": context.agent_id,
+            "tenant_id": context.tenant_id.0,
+            "metadata": context.metadata,
+        })
+        .to_string();
+        let encoded_arguments = arguments.to_string();
+        let (reply, receiver) = mpsc::sync_channel(1);
+        let job = PolicyJob {
+            callback: Arc::clone(&self.callback),
+            context: encoded_context,
+            arguments: encoded_arguments,
+            reply,
+            in_flight: Arc::clone(&self.in_flight),
+        };
+        if self.pool.dispatch(job).is_err() {
+            self.in_flight.fetch_sub(1, Ordering::AcqRel);
+            return PolicyDecision::Deny;
+        }
+        match receiver.recv_timeout(self.timeout) {
+            Ok(Some(value)) => match value.as_str() {
+                "ALLOW" => PolicyDecision::Allow,
+                "REQUIRE_APPROVAL" => PolicyDecision::RequireApproval,
+                "DENY" => PolicyDecision::Deny,
+                _ => PolicyDecision::Deny,
+            },
+            Ok(None) | Err(_) => PolicyDecision::Deny,
+        }
+    }
+}
 
 create_exception!(_native, DispatchGuardError, PyException);
 create_exception!(_native, InvalidInvocationError, DispatchGuardError);
@@ -176,6 +350,35 @@ impl NativeResult {
     }
 
     #[getter]
+    fn approval_request<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyDict>>> {
+        let Some(request) = &self.inner.approval_request else {
+            return Ok(None);
+        };
+        let value = PyDict::new(py);
+        value.set_item("invocation_id", &request.invocation_id.0)?;
+        value.set_item("tool_id", &request.tool_id.0)?;
+        value.set_item("principal_id", &request.principal_id)?;
+        value.set_item("agent_id", &request.agent_id)?;
+        value.set_item("tenant_id", &request.tenant_id.0)?;
+        value.set_item("arguments_hash", &request.arguments_hash)?;
+        value.set_item(
+            "server_structural_hash",
+            request.hashes.server_structural_hash.to_hex(),
+        )?;
+        value.set_item(
+            "server_semantic_hash",
+            request.hashes.server_semantic_hash.to_hex(),
+        )?;
+        value.set_item(
+            "local_contract_hash",
+            request.hashes.local_contract_hash.to_hex(),
+        )?;
+        value.set_item("policy_version", &request.policy_version)?;
+        value.set_item("expires_at", request.expires_at)?;
+        Ok(Some(value))
+    }
+
+    #[getter]
     fn audit_event<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         audit_dict(py, &self.inner.audit_event)
     }
@@ -197,6 +400,7 @@ fn audit_dict<'py>(py: Python<'py>, event: &AuditEvent) -> PyResult<Bound<'py, P
         "retry_decision",
         event.retry_decision.map(|decision| decision.as_db_str()),
     )?;
+    value.set_item("reason_code", event.reason_code)?;
     Ok(value)
 }
 
@@ -209,49 +413,108 @@ fn hex_digest(bytes: &[u8]) -> String {
     text
 }
 
+fn outcome_to_py(py: Python<'_>, outcome: BeginOutcome) -> PyResult<Py<PyAny>> {
+    match outcome {
+        BeginOutcome::Permit(permit) => Py::new(
+            py,
+            NativePermit {
+                inner: Arc::new(permit),
+            },
+        )
+        .map(Py::into_any),
+        BeginOutcome::Result(result) => {
+            Py::new(py, NativeResult { inner: *result }).map(Py::into_any)
+        }
+    }
+}
+
 #[pyclass(name = "NativeRuntime", module = "dispatchguard._native")]
 struct NativeRuntime {
     inner: Arc<Runtime>,
+    policy_pool: Arc<PolicyWorkerPool>,
 }
 
 #[pymethods]
 impl NativeRuntime {
     #[new]
+    #[pyo3(signature = (journal_path, key_id, key_path, allowed_resolvers, approval_ttl_secs=300))]
     fn new(
         py: Python<'_>,
         journal_path: String,
         key_id: String,
         key_path: String,
         allowed_resolvers: Vec<String>,
+        approval_ttl_secs: u64,
     ) -> PyResult<Self> {
         let path = PathBuf::from(journal_path);
         let key_path = PathBuf::from(key_path);
         let allowed_resolvers = allowed_resolvers.into_iter().collect::<HashSet<_>>();
         let inner = catch_before(py, move || {
-            Runtime::open_from_key_file(&path, key_id, &key_path, allowed_resolvers)
+            let mut runtime =
+                Runtime::open_from_key_file(&path, key_id, &key_path, allowed_resolvers)?;
+            runtime.set_approval_ttl_secs(approval_ttl_secs)?;
+            Ok(runtime)
         })?;
         Ok(Self {
             inner: Arc::new(inner),
+            policy_pool: Arc::new(PolicyWorkerPool::default()),
         })
     }
 
+    #[pyo3(signature = (contract, allowed_principals, policy_callback=None, policy_version=None, allowed_approvers=None, policy_timeout_ms=250, policy_workers=4))]
+    #[allow(clippy::too_many_arguments)]
     fn register(
         &self,
         py: Python<'_>,
         contract: &Bound<'_, PyBytes>,
         allowed_principals: Vec<String>,
+        policy_callback: Option<Py<PyAny>>,
+        policy_version: Option<String>,
+        allowed_approvers: Option<Vec<(String, Vec<String>)>>,
+        policy_timeout_ms: u64,
+        policy_workers: usize,
     ) -> PyResult<(String, String, String)> {
         let contract = contract.as_bytes().to_vec();
         let runtime = Arc::clone(&self.inner);
+        let policy_pool = Arc::clone(&self.policy_pool);
         catch_before(py, move || {
+            if !(1..=10_000).contains(&policy_timeout_ms) || !(1..=32).contains(&policy_workers) {
+                return Err(RuntimeError::InvalidContract);
+            }
             let contract =
                 ToolContract::from_json(&contract).map_err(|_| RuntimeError::InvalidContract)?;
             if contract.source_type() != SourceType::PythonCallable {
                 return Err(RuntimeError::InvalidContract);
             }
+            let (policy_version, policy_evaluator): (String, Option<Arc<dyn PolicyEvaluator>>) =
+                match policy_callback {
+                    Some(callback) => (
+                        policy_version.ok_or(RuntimeError::InvalidContract)?,
+                        Some(Arc::new(PythonPolicy::new(
+                            callback,
+                            policy_pool,
+                            policy_workers,
+                            Duration::from_millis(policy_timeout_ms),
+                        )?)),
+                    ),
+                    None => (BUILTIN_POLICY_VERSION.to_owned(), None),
+                };
+            let allowed_approvers = allowed_approvers
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(tenant, approvers)| {
+                    (
+                        TenantId(tenant),
+                        approvers.into_iter().collect::<HashSet<_>>(),
+                    )
+                })
+                .collect::<HashMap<_, _>>();
             let hashes = runtime.register(ToolRegistration {
                 contract,
                 allowed_principals: allowed_principals.into_iter().collect(),
+                policy_version,
+                policy_evaluator,
+                allowed_approvers,
             })?;
             Ok((
                 hashes.server_structural_hash.to_hex(),
@@ -284,12 +547,13 @@ impl NativeRuntime {
         catch_before(py, move || {
             let tool_id = ToolId(tool_id);
             match runtime.validate_for_tool(&tool_id, &arguments) {
-                Ok(()) => Ok(None),
+                Ok(_) => Ok(None),
                 Err(RuntimeError::InvalidInvocation) => {
                     let context = InvocationContext {
                         principal_id,
                         agent_id,
                         tenant_id: TenantId(tenant_id),
+                        metadata: serde_json::Value::Null,
                     };
                     runtime
                         .reject_invalid(&tool_id, Some(&arguments), &context)
@@ -314,6 +578,7 @@ impl NativeRuntime {
                 principal_id,
                 agent_id,
                 tenant_id: TenantId(tenant_id),
+                metadata: serde_json::Value::Null,
             };
             runtime
                 .reject_invalid(&ToolId(tool_id), None, &context)
@@ -347,6 +612,7 @@ impl NativeRuntime {
                         principal_id,
                         agent_id,
                         tenant_id: TenantId(tenant_id),
+                        metadata: serde_json::Value::Null,
                     },
                 )
             }))
@@ -363,6 +629,124 @@ impl NativeRuntime {
         Ok(NativePermit {
             inner: Arc::new(permit),
         })
+    }
+
+    #[pyo3(signature = (tool_id, arguments, scope_key, principal_id, agent_id, tenant_id, metadata=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn prepare(
+        &self,
+        py: Python<'_>,
+        tool_id: String,
+        arguments: &Bound<'_, PyBytes>,
+        scope_key: String,
+        principal_id: String,
+        agent_id: String,
+        tenant_id: String,
+        metadata: Option<&Bound<'_, PyBytes>>,
+    ) -> PyResult<Py<PyAny>> {
+        let runtime = Arc::clone(&self.inner);
+        let invocation_id = Runtime::new_invocation_id();
+        let panic_id = invocation_id.clone();
+        let arguments = arguments.as_bytes().to_vec();
+        let metadata = metadata.map_or_else(|| b"null".to_vec(), |value| value.as_bytes().to_vec());
+        let outcome = py.detach(move || {
+            catch_unwind(AssertUnwindSafe(|| {
+                let metadata = parse_bounded_json(&metadata, MAX_POLICY_METADATA_BYTES, 64)
+                    .map_err(|_| RuntimeError::InvalidInvocation)?;
+                runtime.prepare_with_id(
+                    invocation_id,
+                    &ToolId(tool_id),
+                    &arguments,
+                    &scope_key,
+                    &InvocationContext {
+                        principal_id,
+                        agent_id,
+                        tenant_id: TenantId(tenant_id),
+                        metadata,
+                    },
+                )
+            }))
+        });
+        let decision = match outcome {
+            Ok(Ok(decision)) => decision,
+            Ok(Err(error)) => return Err(map_error(py, error)),
+            Err(_) => {
+                let runtime = Arc::clone(&self.inner);
+                let classification = py.detach(move || runtime.classify_begin_panic(&panic_id));
+                return Err(map_error(py, classification));
+            }
+        };
+        outcome_to_py(py, decision)
+    }
+
+    fn issue_approval(
+        &self,
+        py: Python<'_>,
+        invocation_id: String,
+        approver_id: String,
+        tenant_id: String,
+    ) -> PyResult<String> {
+        let runtime = Arc::clone(&self.inner);
+        catch_before(py, move || {
+            runtime.issue_approval(
+                &dispatchguard_core::state::InvocationId(invocation_id),
+                &InvocationContext {
+                    principal_id: approver_id,
+                    agent_id: "approver".to_owned(),
+                    tenant_id: TenantId(tenant_id),
+                    metadata: serde_json::Value::Null,
+                },
+            )
+        })
+    }
+
+    #[pyo3(signature = (invocation_id, token, arguments, scope_key, principal_id, agent_id, tenant_id, metadata=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn resume(
+        &self,
+        py: Python<'_>,
+        invocation_id: String,
+        token: String,
+        arguments: &Bound<'_, PyBytes>,
+        scope_key: String,
+        principal_id: String,
+        agent_id: String,
+        tenant_id: String,
+        metadata: Option<&Bound<'_, PyBytes>>,
+    ) -> PyResult<Py<PyAny>> {
+        let runtime = Arc::clone(&self.inner);
+        let arguments = arguments.as_bytes().to_vec();
+        let metadata = metadata.map_or_else(|| b"null".to_vec(), |value| value.as_bytes().to_vec());
+        let panic_id = dispatchguard_core::state::InvocationId(invocation_id);
+        let checked_id = panic_id.clone();
+        let outcome = py.detach(move || {
+            catch_unwind(AssertUnwindSafe(|| {
+                let metadata = parse_bounded_json(&metadata, MAX_POLICY_METADATA_BYTES, 64)
+                    .map_err(|_| RuntimeError::InvalidInvocation)?;
+                runtime.resume(
+                    &checked_id,
+                    &token,
+                    &arguments,
+                    &scope_key,
+                    &InvocationContext {
+                        principal_id,
+                        agent_id,
+                        tenant_id: TenantId(tenant_id),
+                        metadata,
+                    },
+                )
+            }))
+        });
+        let decision = match outcome {
+            Ok(Ok(decision)) => decision,
+            Ok(Err(error)) => return Err(map_error(py, error)),
+            Err(_) => {
+                let runtime = Arc::clone(&self.inner);
+                let classification = py.detach(move || runtime.classify_begin_panic(&panic_id));
+                return Err(map_error(py, classification));
+            }
+        };
+        outcome_to_py(py, decision)
     }
 
     fn consume(&self, py: Python<'_>, permit: &NativePermit) -> PyResult<()> {
@@ -415,6 +799,7 @@ impl NativeRuntime {
                     principal_id: actor_id,
                     agent_id,
                     tenant_id: TenantId(tenant_id),
+                    metadata: serde_json::Value::Null,
                 },
             )
         })

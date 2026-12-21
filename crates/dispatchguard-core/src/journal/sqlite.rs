@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use hmac::{Hmac, KeyInit, Mac};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use sha2::Sha256;
 use thiserror::Error;
 
@@ -42,7 +42,7 @@ impl SqliteJournal {
         if key_id.is_empty() {
             return Err(JournalError::Unavailable);
         }
-        let connection = Connection::open(path).map_err(JournalError::Storage)?;
+        let mut connection = Connection::open(path).map_err(JournalError::Storage)?;
         connection
             .execute_batch(
                 "PRAGMA journal_mode=WAL;
@@ -92,7 +92,20 @@ impl SqliteJournal {
                 row.get(0)
             })
             .map_err(JournalError::Storage)?;
-        if version != 1 {
+        if version == 1 {
+            let transaction = connection.transaction().map_err(JournalError::Storage)?;
+            transaction
+                .execute_batch(
+                    "CREATE TABLE IF NOT EXISTS approval_nonces(
+                       nonce TEXT PRIMARY KEY,
+                       invocation_id TEXT NOT NULL,
+                       used_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                     );
+                     UPDATE schema_meta SET version=2 WHERE version=1;",
+                )
+                .map_err(JournalError::Storage)?;
+            transaction.commit().map_err(JournalError::Storage)?;
+        } else if version != 2 {
             return Err(JournalError::Unavailable);
         }
         let old_key_count: i64 = connection
@@ -113,6 +126,26 @@ impl SqliteJournal {
 
     /// Commit DISPATCHING before the caller may issue a permit or start an adapter.
     pub fn record_dispatching(&self, record: &DispatchRecord<'_>) -> Result<(), JournalError> {
+        self.record_dispatching_with_nonce(record, None)
+    }
+
+    /// Atomically consume an approval nonce and commit DISPATCHING.
+    pub fn record_approved_dispatching(
+        &self,
+        record: &DispatchRecord<'_>,
+        nonce: &str,
+    ) -> Result<(), JournalError> {
+        if nonce.is_empty() {
+            return Err(JournalError::Unavailable);
+        }
+        self.record_dispatching_with_nonce(record, Some(nonce))
+    }
+
+    fn record_dispatching_with_nonce(
+        &self,
+        record: &DispatchRecord<'_>,
+        nonce: Option<&str>,
+    ) -> Result<(), JournalError> {
         if record.hmac_key_id != self.key_id {
             return Err(JournalError::Unavailable);
         }
@@ -120,7 +153,9 @@ impl SqliteJournal {
             .connection
             .lock()
             .map_err(|_| JournalError::Unavailable)?;
-        let transaction = connection.transaction().map_err(JournalError::Storage)?;
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(JournalError::Storage)?;
         let blocked: i64 = transaction
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM unresolved_actions
@@ -131,6 +166,14 @@ impl SqliteJournal {
             .map_err(JournalError::Storage)?;
         if blocked != 0 {
             return Err(JournalError::GuardBlocked);
+        }
+        if let Some(nonce) = nonce {
+            transaction
+                .execute(
+                    "INSERT INTO approval_nonces(nonce, invocation_id) VALUES (?1, ?2)",
+                    params![nonce, record.invocation_id.0],
+                )
+                .map_err(JournalError::Storage)?;
         }
         transaction
             .execute(
@@ -360,6 +403,73 @@ mod tests {
     use super::*;
 
     #[test]
+    fn approved_dispatch_is_atomic_and_nonce_single_use() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("journal.sqlite");
+        let journal = SqliteJournal::open(&path, "key-1").unwrap();
+        let tenant = TenantId("tenant".to_owned());
+        let tool = ToolId("tool".to_owned());
+        let first = InvocationId("approved-1".to_owned());
+        let second = InvocationId("approved-2".to_owned());
+        fn record<'a>(
+            id: &'a InvocationId,
+            tenant: &'a TenantId,
+            tool: &'a ToolId,
+        ) -> DispatchRecord<'a> {
+            DispatchRecord {
+                invocation_id: id,
+                tenant_id: tenant,
+                tool_id: tool,
+                scope_hmac: &[1, 2],
+                arguments_hmac: &[3, 4],
+                hmac_key_id: "key-1",
+                effectful: true,
+                failure_unknown: true,
+            }
+        }
+        journal
+            .record_approved_dispatching(&record(&first, &tenant, &tool), "same-nonce")
+            .unwrap();
+        assert!(
+            journal
+                .record_approved_dispatching(&record(&second, &tenant, &tool), "same-nonce")
+                .is_err()
+        );
+        let connection = Connection::open(&path).unwrap();
+        let rows: i64 = connection
+            .query_row("SELECT COUNT(*) FROM invocations", [], |row| row.get(0))
+            .unwrap();
+        let nonces: i64 = connection
+            .query_row("SELECT COUNT(*) FROM approval_nonces", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!((rows, nonces), (1, 1));
+    }
+
+    #[test]
+    fn version_one_journal_migrates_nonce_ledger() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("journal.sqlite");
+        drop(SqliteJournal::open(&path, "key-1").unwrap());
+        let connection = Connection::open(&path).unwrap();
+        connection
+            .execute_batch("DROP TABLE approval_nonces; UPDATE schema_meta SET version=1;")
+            .unwrap();
+        drop(connection);
+        drop(SqliteJournal::open(&path, "key-1").unwrap());
+        let connection = Connection::open(path).unwrap();
+        let version: i64 = connection
+            .query_row("SELECT version FROM schema_meta", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 2);
+        connection
+            .execute(
+                "INSERT INTO approval_nonces(nonce, invocation_id) VALUES ('n', 'i')",
+                [],
+            )
+            .unwrap();
+    }
+
+    #[test]
     fn dispatching_is_written_before_caller_continues() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("journal.sqlite");
@@ -444,11 +554,21 @@ mod tests {
             failure_unknown: true,
         };
         assert!(journal.record_dispatching(&record).is_err());
+        assert!(
+            journal
+                .record_approved_dispatching(&record, "locked-nonce")
+                .is_err()
+        );
         locker.execute_batch("ROLLBACK").unwrap();
-        let count: i64 = locker
-            .query_row("SELECT COUNT(*) FROM invocations", [], |row| row.get(0))
+        let count: (i64, i64) = locker
+            .query_row(
+                "SELECT (SELECT COUNT(*) FROM invocations),
+                        (SELECT COUNT(*) FROM approval_nonces)",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
             .unwrap();
-        assert_eq!(count, 0);
+        assert_eq!(count, (0, 0));
     }
 
     #[test]
@@ -473,11 +593,21 @@ mod tests {
             failure_unknown: true,
         };
         assert!(journal.record_dispatching(&record).is_err());
+        assert!(
+            journal
+                .record_approved_dispatching(&record, "read-only-nonce")
+                .is_err()
+        );
         let reader = Connection::open(path).unwrap();
-        let count: i64 = reader
-            .query_row("SELECT COUNT(*) FROM invocations", [], |row| row.get(0))
+        let count: (i64, i64) = reader
+            .query_row(
+                "SELECT (SELECT COUNT(*) FROM invocations),
+                        (SELECT COUNT(*) FROM approval_nonces)",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
             .unwrap();
-        assert_eq!(count, 0);
+        assert_eq!(count, (0, 0));
     }
 
     #[test]
@@ -503,11 +633,21 @@ mod tests {
             failure_unknown: true,
         };
         assert!(journal.record_dispatching(&record).is_err());
+        assert!(
+            journal
+                .record_approved_dispatching(&record, "full-nonce")
+                .is_err()
+        );
         let reader = Connection::open(path).unwrap();
-        let count: i64 = reader
-            .query_row("SELECT COUNT(*) FROM invocations", [], |row| row.get(0))
+        let count: (i64, i64) = reader
+            .query_row(
+                "SELECT (SELECT COUNT(*) FROM invocations),
+                        (SELECT COUNT(*) FROM approval_nonces)",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
             .unwrap();
-        assert_eq!(count, 0);
+        assert_eq!(count, (0, 0));
     }
 
     #[test]

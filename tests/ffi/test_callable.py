@@ -10,7 +10,6 @@ from typing import Literal
 
 import pytest
 from dispatchguard import (
-    DispatchDeniedError,
     DuplicateToolError,
     HostContext,
     InvalidContractError,
@@ -61,9 +60,8 @@ def test_success_and_reported_failure(tmp_path: Path) -> None:
     assert failure.unresolved_record_id is not None
     assert count == 2
     assert "secret-output-canary" not in json.dumps(failure.audit_event)
-    with pytest.raises(DispatchDeniedError) as blocked:
-        asyncio.run(runtime.invoke("tool", {"value": 3}, context))
-    assert blocked.value.code == "UNRESOLVED_PRIOR_ACTION"
+    blocked = asyncio.run(runtime.invoke("tool", {"value": 3}, context))
+    assert (blocked.state, blocked.reason_code) == ("DENIED", "UNRESOLVED_PRIOR_ACTION")
     assert count == 2
     asyncio.run(runtime.resolve(failure.unresolved_record_id, "APPLIED",
                                 HostContext("ops", "agent", "tenant")))
@@ -84,10 +82,9 @@ def test_invalid_and_denied_never_call_target(tmp_path: Path) -> None:
                                          HostContext("alice", "agent", "tenant")))
     assert invalid.state == "REJECTED_INVALID"
     assert invalid.reason_code == "INVALID_INVOCATION"
-    with pytest.raises(DispatchDeniedError) as denied:
-        asyncio.run(runtime.invoke("tool", {"value": 1},
-                                   HostContext("bob", "agent", "tenant")))
-    assert denied.value.code == "DENIED"
+    denied = asyncio.run(runtime.invoke("tool", {"value": 1},
+                                        HostContext("bob", "agent", "tenant")))
+    assert (denied.state, denied.reason_code) == ("DENIED", "DENIED")
     assert calls == 0
     connection = sqlite3.connect(tmp_path / "journal.sqlite")
     assert connection.execute("SELECT COUNT(*) FROM invocations").fetchone() == (0,)
@@ -223,9 +220,9 @@ def test_argument_identity_cannot_override_host_context(tmp_path: Path) -> None:
 
     runtime.register(tool_contract(), target, allowed_principals={"alice"},
                      scope_key=lambda _: "scope")
-    with pytest.raises(DispatchDeniedError):
-        asyncio.run(runtime.invoke("tool", {"principal_id": "alice"},
-                                   HostContext("bob", "agent", "tenant")))
+    denied = asyncio.run(runtime.invoke("tool", {"principal_id": "alice"},
+                                        HostContext("bob", "agent", "tenant")))
+    assert denied.state == "DENIED"
     assert calls == 0
     result = asyncio.run(runtime.invoke("tool", {"principal_id": "bob"},
                                         HostContext("alice", "agent", "tenant")))
@@ -301,6 +298,5 @@ def test_default_scope_is_per_tenant_and_principal(tmp_path: Path) -> None:
     result = asyncio.run(runtime.invoke("tool", {"value": -1}, alice))
     assert result.state == "FAILED_REPORTED"
     assert asyncio.run(runtime.invoke("tool", {"value": 1}, bob)).state == "SUCCEEDED"
-    with pytest.raises(DispatchDeniedError):
-        asyncio.run(runtime.invoke("tool", {"value": 2}, alice))
+    assert asyncio.run(runtime.invoke("tool", {"value": 2}, alice)).state == "DENIED"
     assert calls == 2

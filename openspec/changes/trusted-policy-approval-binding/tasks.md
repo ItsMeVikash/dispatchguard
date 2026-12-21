@@ -1,0 +1,35 @@
+## 1. Acceptance fixtures and resource bounds
+
+- [x] 1.1 For FR-005, [ADR-0011](../../../docs/adr/0011-bounded-python-policy-callback.md), and the [policy approval spec](specs/trusted-policy-approval/spec.md), add deterministic policy callback fixtures and a local measurement under `tests/benchmarks/`; select and document positive default/cap values for timeout, worker capacity, metadata, approval TTL, and token size without weakening fail-closed behavior.
+- [x] 1.2 Check whether token encoding or bounded worker implementation needs a direct Rust dependency; use `cargo search`/`cargo info` for exact current versions, justify minimal features and Rust 1.100/MSRV and Apache-2.0-compatible transitive licenses, update `Cargo.toml`/`Cargo.lock`, and verify with `cargo deny` and `cargo audit`. Prefer existing dependencies or the standard library when adequate.
+
+## 2. Core policy and state
+
+- [x] 2.1 Extend `crates/dispatchguard-core/src/state.rs` with `AWAITING_APPROVAL` and `APPROVAL_EXPIRED` and their exhaustive legal transitions under [ADR-0002](../../../docs/adr/0002-core-state-transitions.md) and [ADR-0012](../../../docs/adr/0012-single-use-approval-binding.md); add transition and unknown-flag unit tests.
+- [x] 2.2 Extend `crates/dispatchguard-core/src/policy.rs` with a synchronous `PolicyEvaluator`, typed three-way decisions, allowlist ceiling, stable policy version, trusted per-tool/tenant approver rules, and bounded trusted metadata admission. Cover the [trusted-contract delta](specs/trusted-tool-contracts/spec.md) with unit/property tests for malformed and missing values.
+- [x] 2.3 Update `crates/dispatchguard-core/src/runtime.rs` to validate arguments, check the unresolved-action guard before callback work, apply the current policy immediately before dispatch, and return core-owned redacted `DENIED` or `AWAITING_APPROVAL` results without permit or target call. Preserve [ADR-0003](../../../docs/adr/0003-dispatch-permit-consumption.md) and the [durable-dispatch delta](specs/durable-tool-dispatch/spec.md); test all zero-call and callback failure paths.
+- [x] 2.4 Extend `crates/dispatchguard-core/src/audit.rs` and result types for approval request bindings and stable redacted reason codes; assert no raw arguments, metadata, token, callback exception, or canary enters audit or error text.
+
+## 3. Token and journal boundary
+
+- [x] 3.1 Implement `crates/dispatchguard-core/src/approval.rs` with the exact [ADR-0012](../../../docs/adr/0012-single-use-approval-binding.md) versioned JCS/HMAC token and purpose-separated keys; verify strict decoding, constant-time MAC comparison, expiry/order, binding, nonce, and redacted errors with Rust unit/property tests. Keep the core synchronous and unsafe-free.
+- [x] 3.2 Add the versioned nonce-ledger migration and atomic guard check, nonce-use, and `DISPATCHING` write to `crates/dispatchguard-core/src/journal/sqlite.rs`; test existing-database migration, rollback on lock/full/duplicate nonce, concurrent resume, and no dispatch before durable commit under [ADR-0001](../../../docs/adr/0001-sqlite-dispatch-durability-and-recovery.md).
+- [x] 3.3 Complete `crates/dispatchguard-core/src/runtime.rs` pending-request storage, trusted `issue_approval`, and `resume`: revalidate arguments, require token, recheck policy/hash/version/guard, invalidate on denial, handle expiry and restart loss, and issue at most one permit after the journal transaction. Test cross-tenant/principal/agent use, modified arguments, replay, stale contract/policy, and unknown-outcome recovery.
+
+## 4. Native and Python API
+
+- [x] 4.1 Implement the bounded Python callback worker and `PolicyEvaluator` bridge in `crates/dispatchguard-py/src/lib.rs`. This crosses core → binding → trusted Python only to obtain a typed policy decision; it SHALL not duplicate authorization or issue permits. Release the GIL for native waiting and journal I/O, keep [ADR-0005](../../../docs/adr/0005-ffi-errors-panics-and-gil.md) panic containment, and test timeout, saturation, exception, late completion, and direct-native bypass.
+- [x] 4.2 Expose `issue_approval`, `resume`, `ApprovalRequest`, new states/results, and stable typed operational errors through PyO3 and `python/dispatchguard/_native.pyi`. This crosses core → binding for data transport; add FFI tests for token redaction, one-use behavior, and pre/post-dispatch panic classification.
+- [x] 4.3 Update `python/dispatchguard/runtime.py` and public types for optional policy callback/version, per-tool/tenant approver rules, trusted metadata, `DENIED` result migration, and async `issue_approval`/`resume`. This crosses binding → Python for scheduling only; execute disk-touching native work off the event loop, preserve allowlist-only registration, and test target counters and migration examples.
+
+## 5. Conformance, security, and fault evidence
+
+- [ ] 5.1 Add shared exact-token and canonical-argument-HMAC vectors in `tests/conformance/vectors/` plus an independent test-only `reference/` implementation; assert Rust and Python byte identity across key order, token tampering, field omission, and supported platforms. Production Python SHALL not implement approval hashing.
+- [x] 5.2 Extend `tests/security/` with canaries in arguments, trusted metadata, callback errors, token text, and output; assert none enter runtime-owned audit, journal, logs, errors, or approval request, and target counts are zero for invalid, denied, awaiting, expired, replayed, and guard-blocked cases.
+- [x] 5.3 Extend `tests/fault_injection/`, `tests/ffi/`, and `tests/conformance/` for policy timeout/worker saturation, disk locked/full before dispatch, atomic nonce rollback, concurrent double resume, process kill after approved `DISPATCHING`, unknown effect, reported failure, and authenticated `resolve()`; retain all existing fault and permit tests.
+
+## 6. Docs and verification
+
+- [x] 6.1 Update `README.md`, Python API examples, `docs/validation.md`, and `docs/readiness-assessment.md` for FR-005 behavior, `DispatchDeniedError` migration, approval lifecycle and restart limit, measured callback/approval costs, and remaining P0 gaps. Link the [C4 view](../../../docs/architecture/c4-policy-approval.md), [ADRs 0011–0012](../../../docs/adr/README.md), and [Gherkin-style specs](specs/trusted-policy-approval/spec.md); do not claim a production release.
+- [x] 6.2 Run `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo deny check`, `cargo audit`, Python 3.11 `maturin develop`, full `pytest -q`, fault/conformance pytest, Ruff, strict mypy, and strict OpenSpec validation. Do not weaken or delete existing fault tests. Record environment and any tool-access limits separately from findings.
+- [ ] 6.3 After authorized push, verify Rust, full Python, and feature-gated panic wheel jobs on Linux x86_64, macOS arm64, and Windows x86_64. Review all FR-005 scenarios and touched AGENTS.md invariants, update exact CI evidence, then sync and archive only after every task is complete.

@@ -26,10 +26,10 @@ def test_event_loop_progresses_while_begin_waits(tmp_path: Path) -> None:
         def __getattr__(self, name: str) -> Any:
             return getattr(original, name)
 
-        def begin(self, *args: Any) -> Any:
+        def prepare(self, *args: Any) -> Any:
             entered.set()
             assert release.wait(timeout=5)
-            return original.begin(*args)
+            return original.prepare(*args)
 
     runtime._native = DelayedNative()
 

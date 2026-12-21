@@ -1,7 +1,7 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{RwLock, RwLockReadGuard};
+use std::sync::{Mutex, RwLock, RwLockReadGuard};
 
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
@@ -9,6 +9,7 @@ use thiserror::Error;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
+use crate::approval::{ApprovalClaims, ApprovalSigner};
 use crate::audit::AuditEvent;
 use crate::fingerprint::ContractHashes;
 use crate::journal::sqlite::{DispatchRecord, JournalError, SqliteJournal};
@@ -81,6 +82,7 @@ impl DispatchPermit {
             agent_id: self.agent_id.clone(),
             state,
             retry_decision: retry,
+            reason_code: None,
             unknown: state.is_unknown(),
             arguments_hmac: self.arguments_hmac.clone(),
             hmac_key_id: self.hmac_key_id.clone(),
@@ -98,6 +100,32 @@ pub struct ExecutionResult {
     pub audit_event: AuditEvent,
     pub unresolved_record_id: Option<i64>,
     pub reason_code: Option<&'static str>,
+    pub approval_request: Option<ApprovalRequest>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApprovalRequest {
+    pub invocation_id: InvocationId,
+    pub tool_id: ToolId,
+    pub principal_id: String,
+    pub agent_id: String,
+    pub tenant_id: TenantId,
+    pub arguments_hash: String,
+    pub hashes: ContractHashes,
+    pub policy_version: String,
+    pub expires_at: u64,
+}
+
+#[derive(Debug, Clone)]
+struct PendingApproval {
+    request: ApprovalRequest,
+    scope_hmac: Vec<u8>,
+    nonce: String,
+}
+
+pub enum BeginOutcome {
+    Permit(DispatchPermit),
+    Result(Box<ExecutionResult>),
 }
 
 pub struct Runtime {
@@ -108,6 +136,29 @@ pub struct Runtime {
     key_id: String,
     allowed_resolvers: HashSet<String>,
     journal_broken: AtomicBool,
+    approval_signer: ApprovalSigner,
+    pending_approvals: Mutex<HashMap<InvocationId, PendingApproval>>,
+    approval_ttl_secs: u64,
+}
+
+const MAX_PENDING_APPROVALS: usize = 4_096;
+
+fn current_unix_seconds() -> Result<u64, RuntimeError> {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .map_err(|_| RuntimeError::Unavailable)
+}
+
+fn validate_policy_metadata(context: &InvocationContext) -> Result<(), RuntimeError> {
+    let encoded =
+        serde_json::to_vec(&context.metadata).map_err(|_| RuntimeError::InvalidInvocation)?;
+    let parsed =
+        parse_bounded_json(&encoded, 16_384, 64).map_err(|_| RuntimeError::InvalidInvocation)?;
+    if !parsed.is_null() && !parsed.is_object() {
+        return Err(RuntimeError::InvalidInvocation);
+    }
+    Ok(())
 }
 
 impl Runtime {
@@ -126,6 +177,7 @@ impl Runtime {
         if key.len() < 32 || key_id.is_empty() {
             return Err(RuntimeError::InvalidKey);
         }
+        let approval_signer = ApprovalSigner::new(&key).map_err(|_| RuntimeError::InvalidKey)?;
         let journal = SqliteJournal::open(path, &key_id).map_err(|_| RuntimeError::Unavailable)?;
         journal
             .verify_or_store_key(&key)
@@ -139,6 +191,9 @@ impl Runtime {
             key_id,
             allowed_resolvers,
             journal_broken: AtomicBool::new(false),
+            approval_signer,
+            pending_approvals: Mutex::new(HashMap::new()),
+            approval_ttl_secs: 300,
         })
     }
 
@@ -150,6 +205,14 @@ impl Runtime {
     ) -> Result<Self, RuntimeError> {
         let key = std::fs::read(key_path).map_err(|_| RuntimeError::InvalidKey)?;
         Self::open(path, key_id, key, allowed_resolvers)
+    }
+
+    pub fn set_approval_ttl_secs(&mut self, seconds: u64) -> Result<(), RuntimeError> {
+        if !(1..=900).contains(&seconds) {
+            return Err(RuntimeError::InvalidContract);
+        }
+        self.approval_ttl_secs = seconds;
+        Ok(())
     }
 
     pub fn register(&self, tool: ToolRegistration) -> Result<ContractHashes, RuntimeError> {
@@ -178,7 +241,7 @@ impl Runtime {
         &self,
         tool_id: &ToolId,
         arguments: &[u8],
-    ) -> Result<(), RuntimeError> {
+    ) -> Result<serde_json::Value, RuntimeError> {
         let parsed = parse_bounded_json(arguments, MAX_ARGUMENT_BYTES, MAX_JSON_DEPTH)
             .map_err(|_| RuntimeError::InvalidInvocation)?;
         let registry = self.registry()?;
@@ -186,7 +249,7 @@ impl Runtime {
             .get(tool_id)
             .ok_or(RuntimeError::InvalidInvocation)?;
         if tool.input_validator.is_valid(&parsed) {
-            Ok(())
+            Ok(parsed)
         } else {
             Err(RuntimeError::InvalidInvocation)
         }
@@ -216,6 +279,7 @@ impl Runtime {
             agent_id: context.agent_id.clone(),
             state,
             retry_decision: Some(retry),
+            reason_code: Some("INVALID_INVOCATION"),
             unknown: false,
             arguments_hmac,
             hmac_key_id: self.key_id.clone(),
@@ -229,6 +293,7 @@ impl Runtime {
             audit_event: event,
             unresolved_record_id: None,
             reason_code: Some("INVALID_INVOCATION"),
+            approval_request: None,
         })
     }
 
@@ -257,28 +322,182 @@ impl Runtime {
         scope_key: &str,
         context: &InvocationContext,
     ) -> Result<DispatchPermit, RuntimeError> {
+        match self.prepare_with_id(invocation_id, tool_id, arguments, scope_key, context)? {
+            BeginOutcome::Permit(permit) => Ok(permit),
+            BeginOutcome::Result(result) => {
+                if result.state == ExecutionState::AwaitingApproval {
+                    self.pending_approvals
+                        .lock()
+                        .map_err(|_| RuntimeError::Unavailable)?
+                        .remove(&result.invocation_id);
+                }
+                if result.reason_code == Some("UNRESOLVED_PRIOR_ACTION") {
+                    Err(RuntimeError::UnresolvedPriorAction)
+                } else {
+                    Err(RuntimeError::Denied)
+                }
+            }
+        }
+    }
+
+    pub fn prepare(
+        &self,
+        tool_id: &ToolId,
+        arguments: &[u8],
+        scope_key: &str,
+        context: &InvocationContext,
+    ) -> Result<BeginOutcome, RuntimeError> {
+        self.prepare_with_id(
+            Self::new_invocation_id(),
+            tool_id,
+            arguments,
+            scope_key,
+            context,
+        )
+    }
+
+    pub fn prepare_with_id(
+        &self,
+        invocation_id: InvocationId,
+        tool_id: &ToolId,
+        arguments: &[u8],
+        scope_key: &str,
+        context: &InvocationContext,
+    ) -> Result<BeginOutcome, RuntimeError> {
         if self.journal_broken.load(Ordering::Acquire) {
             return Err(RuntimeError::JournalBeforeDispatch);
         }
         if scope_key.is_empty() {
             return Err(RuntimeError::InvalidInvocation);
         }
-        match self.validate_for_tool(tool_id, arguments) {
-            Ok(()) => {}
+        validate_policy_metadata(context)?;
+        let parsed = match self.validate_for_tool(tool_id, arguments) {
+            Ok(parsed) => parsed,
             Err(RuntimeError::InvalidInvocation) => return Err(RuntimeError::InvalidInvocation),
             Err(_) => return Err(RuntimeError::Denied),
-        }
+        };
         let tool = self
             .registry()
             .map_err(|_| RuntimeError::Denied)?
             .get(tool_id)
             .cloned()
             .ok_or(RuntimeError::InvalidInvocation)?;
-        if evaluate_policy(Some(&tool), context) != PolicyDecision::Allow {
-            return Err(RuntimeError::Denied);
-        }
         let scope_hmac = self.hmac(scope_key.as_bytes())?;
         let arguments_hmac = self.hmac(arguments)?;
+        if self
+            .journal
+            .has_unresolved(&context.tenant_id, tool_id, &scope_hmac)
+            .map_err(|_| RuntimeError::JournalBeforeDispatch)?
+        {
+            return self
+                .pre_dispatch_result(
+                    invocation_id,
+                    tool_id,
+                    context,
+                    arguments_hmac,
+                    ExecutionState::Denied,
+                    "UNRESOLVED_PRIOR_ACTION",
+                    None,
+                )
+                .map(|result| BeginOutcome::Result(Box::new(result)));
+        }
+        match evaluate_policy(Some(&tool), context, &parsed) {
+            PolicyDecision::Deny => self
+                .pre_dispatch_result(
+                    invocation_id,
+                    tool_id,
+                    context,
+                    arguments_hmac,
+                    ExecutionState::Denied,
+                    "DENIED",
+                    None,
+                )
+                .map(|result| BeginOutcome::Result(Box::new(result))),
+            PolicyDecision::RequireApproval => {
+                let now = current_unix_seconds()?;
+                let expires_at = now
+                    .checked_add(self.approval_ttl_secs)
+                    .ok_or(RuntimeError::Unavailable)?;
+                let mut random = [0u8; 16];
+                getrandom::fill(&mut random).map_err(|_| RuntimeError::Unavailable)?;
+                let request = ApprovalRequest {
+                    invocation_id: invocation_id.clone(),
+                    tool_id: tool_id.clone(),
+                    principal_id: context.principal_id.clone(),
+                    agent_id: context.agent_id.clone(),
+                    tenant_id: context.tenant_id.clone(),
+                    arguments_hash: self
+                        .approval_signer
+                        .arguments_hash(&parsed)
+                        .map_err(|_| RuntimeError::Unavailable)?,
+                    hashes: tool.hashes,
+                    policy_version: tool.policy_version,
+                    expires_at,
+                };
+                let nonce = random.iter().map(|byte| format!("{byte:02x}")).collect();
+                let mut pending = self
+                    .pending_approvals
+                    .lock()
+                    .map_err(|_| RuntimeError::Unavailable)?;
+                pending.retain(|_, value| value.request.expires_at > now);
+                if pending.len() >= MAX_PENDING_APPROVALS {
+                    return self
+                        .pre_dispatch_result(
+                            invocation_id,
+                            tool_id,
+                            context,
+                            arguments_hmac,
+                            ExecutionState::Denied,
+                            "DENIED",
+                            None,
+                        )
+                        .map(|result| BeginOutcome::Result(Box::new(result)));
+                }
+                pending.insert(
+                    invocation_id.clone(),
+                    PendingApproval {
+                        request: request.clone(),
+                        scope_hmac,
+                        nonce,
+                    },
+                );
+                drop(pending);
+                self.pre_dispatch_result(
+                    invocation_id,
+                    tool_id,
+                    context,
+                    arguments_hmac,
+                    ExecutionState::AwaitingApproval,
+                    "APPROVAL_REQUIRED",
+                    Some(request),
+                )
+                .map(|result| BeginOutcome::Result(Box::new(result)))
+            }
+            PolicyDecision::Allow => self
+                .dispatch(
+                    invocation_id,
+                    tool_id,
+                    &tool,
+                    context,
+                    scope_hmac,
+                    arguments_hmac,
+                    None,
+                )
+                .map(BeginOutcome::Permit),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn dispatch(
+        &self,
+        invocation_id: InvocationId,
+        tool_id: &ToolId,
+        tool: &crate::policy::RegisteredTool,
+        context: &InvocationContext,
+        scope_hmac: Vec<u8>,
+        arguments_hmac: Vec<u8>,
+        nonce: Option<&str>,
+    ) -> Result<DispatchPermit, RuntimeError> {
         let record = DispatchRecord {
             invocation_id: &invocation_id,
             tenant_id: &context.tenant_id,
@@ -290,14 +509,16 @@ impl Runtime {
             failure_unknown: FailureSemantics::from(tool.contract.failure_semantics())
                 == FailureSemantics::Unknown,
         };
-        self.journal
-            .record_dispatching(&record)
-            .map_err(|error| match error {
-                JournalError::GuardBlocked => RuntimeError::UnresolvedPriorAction,
-                JournalError::Unavailable | JournalError::Storage(_) => {
-                    RuntimeError::JournalBeforeDispatch
-                }
-            })?;
+        let write = match nonce {
+            Some(nonce) => self.journal.record_approved_dispatching(&record, nonce),
+            None => self.journal.record_dispatching(&record),
+        };
+        write.map_err(|error| match error {
+            JournalError::GuardBlocked => RuntimeError::UnresolvedPriorAction,
+            JournalError::Unavailable | JournalError::Storage(_) => {
+                RuntimeError::JournalBeforeDispatch
+            }
+        })?;
         Ok(DispatchPermit {
             invocation_id,
             runtime_id: self.runtime_id,
@@ -313,6 +534,324 @@ impl Runtime {
             consumed: AtomicBool::new(false),
             finalized: AtomicBool::new(false),
         })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn pre_dispatch_result(
+        &self,
+        invocation_id: InvocationId,
+        tool_id: &ToolId,
+        context: &InvocationContext,
+        arguments_hmac: Vec<u8>,
+        state: ExecutionState,
+        reason: &'static str,
+        approval_request: Option<ApprovalRequest>,
+    ) -> Result<ExecutionResult, RuntimeError> {
+        let validated = ExecutionState::Created
+            .transition(ExecutionState::Validated)
+            .map_err(|_| RuntimeError::Unavailable)?;
+        if state == ExecutionState::ApprovalExpired {
+            validated
+                .transition(ExecutionState::AwaitingApproval)
+                .and_then(|pending| pending.transition(state))
+                .map_err(|_| RuntimeError::Unavailable)?;
+        } else {
+            validated
+                .transition(state)
+                .map_err(|_| RuntimeError::Unavailable)?;
+        }
+        let retry = RetryDecision::DenyRetry;
+        let event = AuditEvent {
+            event_id: Uuid::new_v4(),
+            invocation_id: invocation_id.clone(),
+            tool_id: tool_id.clone(),
+            tenant_id: context.tenant_id.clone(),
+            principal_id: context.principal_id.clone(),
+            agent_id: context.agent_id.clone(),
+            state,
+            retry_decision: Some(retry),
+            reason_code: Some(reason),
+            unknown: false,
+            arguments_hmac,
+            hmac_key_id: self.key_id.clone(),
+            timestamp: std::time::SystemTime::now(),
+        };
+        Ok(ExecutionResult {
+            invocation_id,
+            state,
+            retry_decision: retry,
+            unknown: false,
+            audit_event: event,
+            unresolved_record_id: None,
+            reason_code: Some(reason),
+            approval_request,
+        })
+    }
+
+    pub fn issue_approval(
+        &self,
+        invocation_id: &InvocationId,
+        approver: &InvocationContext,
+    ) -> Result<String, RuntimeError> {
+        let now = current_unix_seconds()?;
+        let pending = self
+            .pending_approvals
+            .lock()
+            .map_err(|_| RuntimeError::Unavailable)?
+            .get(invocation_id)
+            .cloned()
+            .ok_or(RuntimeError::Denied)?;
+        if pending.request.expires_at <= now || pending.request.tenant_id != approver.tenant_id {
+            return Err(RuntimeError::Denied);
+        }
+        let tool = self
+            .registry()?
+            .get(&pending.request.tool_id)
+            .cloned()
+            .ok_or(RuntimeError::Denied)?;
+        if !tool
+            .allowed_approvers
+            .get(&approver.tenant_id)
+            .is_some_and(|ids| ids.contains(&approver.principal_id))
+        {
+            return Err(RuntimeError::Denied);
+        }
+        self.approval_signer
+            .sign(&ApprovalClaims {
+                invocation_id: pending.request.invocation_id.0,
+                tool_id: pending.request.tool_id.0,
+                principal_id: pending.request.principal_id,
+                agent_id: pending.request.agent_id,
+                tenant_id: pending.request.tenant_id.0,
+                arguments_hash: pending.request.arguments_hash,
+                server_structural_hash: pending.request.hashes.server_structural_hash.to_hex(),
+                server_semantic_hash: pending.request.hashes.server_semantic_hash.to_hex(),
+                local_contract_hash: pending.request.hashes.local_contract_hash.to_hex(),
+                policy_version: pending.request.policy_version,
+                approver_id: approver.principal_id.clone(),
+                issued_at: now,
+                expires_at: pending.request.expires_at,
+                nonce: pending.nonce,
+            })
+            .map_err(|_| RuntimeError::Unavailable)
+    }
+
+    pub fn resume(
+        &self,
+        invocation_id: &InvocationId,
+        token: &str,
+        arguments: &[u8],
+        scope_key: &str,
+        context: &InvocationContext,
+    ) -> Result<BeginOutcome, RuntimeError> {
+        validate_policy_metadata(context)?;
+        let arguments_hmac = self.hmac(arguments)?;
+        let pending = self
+            .pending_approvals
+            .lock()
+            .map_err(|_| RuntimeError::Unavailable)?
+            .get(invocation_id)
+            .cloned();
+        let Some(pending) = pending else {
+            return self
+                .pre_dispatch_result(
+                    invocation_id.clone(),
+                    &ToolId(String::new()),
+                    context,
+                    arguments_hmac,
+                    ExecutionState::Denied,
+                    "INVALID_APPROVAL",
+                    None,
+                )
+                .map(|result| BeginOutcome::Result(Box::new(result)));
+        };
+        let request = &pending.request;
+        if !self
+            .approval_signer
+            .same_binding(
+                request.principal_id.as_bytes(),
+                context.principal_id.as_bytes(),
+            )
+            .map_err(|_| RuntimeError::Unavailable)?
+            || !self
+                .approval_signer
+                .same_binding(request.agent_id.as_bytes(), context.agent_id.as_bytes())
+                .map_err(|_| RuntimeError::Unavailable)?
+            || !self
+                .approval_signer
+                .same_binding(
+                    request.tenant_id.0.as_bytes(),
+                    context.tenant_id.0.as_bytes(),
+                )
+                .map_err(|_| RuntimeError::Unavailable)?
+        {
+            return self.invalid_approval(request, context, arguments_hmac);
+        }
+        let now = current_unix_seconds()?;
+        if request.expires_at <= now {
+            self.pending_approvals
+                .lock()
+                .map_err(|_| RuntimeError::Unavailable)?
+                .remove(invocation_id);
+            return self
+                .pre_dispatch_result(
+                    invocation_id.clone(),
+                    &request.tool_id,
+                    context,
+                    arguments_hmac,
+                    ExecutionState::ApprovalExpired,
+                    "APPROVAL_EXPIRED",
+                    None,
+                )
+                .map(|result| BeginOutcome::Result(Box::new(result)));
+        }
+        let parsed = match self.validate_for_tool(&request.tool_id, arguments) {
+            Ok(parsed) => parsed,
+            Err(RuntimeError::InvalidInvocation) => {
+                return self
+                    .reject_invalid(&request.tool_id, Some(arguments), context)
+                    .map(|result| BeginOutcome::Result(Box::new(result)));
+            }
+            Err(error) => return Err(error),
+        };
+        let canonical_hash = self
+            .approval_signer
+            .arguments_hash(&parsed)
+            .map_err(|_| RuntimeError::Unavailable)?;
+        let scope_hmac = self.hmac(scope_key.as_bytes())?;
+        let tool = self
+            .registry()?
+            .get(&request.tool_id)
+            .cloned()
+            .ok_or(RuntimeError::Denied)?;
+        let claims = self.approval_signer.verify(token, now);
+        let valid_claims = claims.is_ok_and(|claims| {
+            let authorized = tool
+                .allowed_approvers
+                .get(&request.tenant_id)
+                .is_some_and(|ids| ids.contains(&claims.approver_id));
+            let expected = ApprovalClaims {
+                invocation_id: request.invocation_id.0.clone(),
+                tool_id: request.tool_id.0.clone(),
+                principal_id: request.principal_id.clone(),
+                agent_id: request.agent_id.clone(),
+                tenant_id: request.tenant_id.0.clone(),
+                arguments_hash: request.arguments_hash.clone(),
+                server_structural_hash: request.hashes.server_structural_hash.to_hex(),
+                server_semantic_hash: request.hashes.server_semantic_hash.to_hex(),
+                local_contract_hash: request.hashes.local_contract_hash.to_hex(),
+                policy_version: request.policy_version.clone(),
+                approver_id: claims.approver_id.clone(),
+                issued_at: claims.issued_at,
+                expires_at: request.expires_at,
+                nonce: pending.nonce.clone(),
+            };
+            authorized
+                && serde_json::to_vec(&claims)
+                    .ok()
+                    .zip(serde_json::to_vec(&expected).ok())
+                    .and_then(|(actual, expected)| {
+                        self.approval_signer.same_binding(&actual, &expected).ok()
+                    })
+                    .unwrap_or(false)
+        });
+        if tool.hashes != request.hashes || tool.policy_version != request.policy_version {
+            self.pending_approvals
+                .lock()
+                .map_err(|_| RuntimeError::Unavailable)?
+                .remove(invocation_id);
+            return self.invalid_approval(request, context, arguments_hmac);
+        }
+        if !valid_claims
+            || !self
+                .approval_signer
+                .same_binding(canonical_hash.as_bytes(), request.arguments_hash.as_bytes())
+                .map_err(|_| RuntimeError::Unavailable)?
+            || !self
+                .approval_signer
+                .same_binding(&scope_hmac, &pending.scope_hmac)
+                .map_err(|_| RuntimeError::Unavailable)?
+        {
+            return self.invalid_approval(request, context, arguments_hmac);
+        }
+        if self
+            .journal
+            .has_unresolved(&context.tenant_id, &request.tool_id, &scope_hmac)
+            .map_err(|_| RuntimeError::JournalBeforeDispatch)?
+        {
+            self.pending_approvals
+                .lock()
+                .map_err(|_| RuntimeError::Unavailable)?
+                .remove(invocation_id);
+            return self.invalid_approval(request, context, arguments_hmac);
+        }
+        if evaluate_policy(Some(&tool), context, &parsed) == PolicyDecision::Deny {
+            self.pending_approvals
+                .lock()
+                .map_err(|_| RuntimeError::Unavailable)?
+                .remove(invocation_id);
+            return self
+                .pre_dispatch_result(
+                    invocation_id.clone(),
+                    &request.tool_id,
+                    context,
+                    arguments_hmac,
+                    ExecutionState::Denied,
+                    "DENIED",
+                    None,
+                )
+                .map(|result| BeginOutcome::Result(Box::new(result)));
+        }
+        if self
+            .pending_approvals
+            .lock()
+            .map_err(|_| RuntimeError::Unavailable)?
+            .remove(invocation_id)
+            .is_none()
+        {
+            return self.invalid_approval(request, context, arguments_hmac);
+        }
+        match self.dispatch(
+            invocation_id.clone(),
+            &request.tool_id,
+            &tool,
+            context,
+            scope_hmac,
+            arguments_hmac,
+            Some(&pending.nonce),
+        ) {
+            Ok(permit) => Ok(BeginOutcome::Permit(permit)),
+            Err(RuntimeError::UnresolvedPriorAction) => self
+                .pre_dispatch_result(
+                    invocation_id.clone(),
+                    &request.tool_id,
+                    context,
+                    self.hmac(arguments)?,
+                    ExecutionState::Denied,
+                    "UNRESOLVED_PRIOR_ACTION",
+                    None,
+                )
+                .map(|result| BeginOutcome::Result(Box::new(result))),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn invalid_approval(
+        &self,
+        request: &ApprovalRequest,
+        context: &InvocationContext,
+        arguments_hmac: Vec<u8>,
+    ) -> Result<BeginOutcome, RuntimeError> {
+        self.pre_dispatch_result(
+            request.invocation_id.clone(),
+            &request.tool_id,
+            context,
+            arguments_hmac,
+            ExecutionState::Denied,
+            "INVALID_APPROVAL",
+            None,
+        )
+        .map(|result| BeginOutcome::Result(Box::new(result)))
     }
 
     /// Classify a caught panic using durable evidence; uncertainty fails closed.
@@ -378,6 +917,7 @@ impl Runtime {
                 ),
                 unresolved_record_id: None,
                 reason_code: None,
+                approval_request: None,
             });
         }
         let unresolved_record_id = if needs_guard {
@@ -399,6 +939,7 @@ impl Runtime {
             audit_event: permit.audit_event(state, Some(retry)),
             unresolved_record_id,
             reason_code: None,
+            approval_request: None,
         })
     }
 
@@ -430,6 +971,7 @@ impl Runtime {
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
+    use std::sync::Arc;
 
     use rusqlite::Connection;
 
@@ -437,11 +979,205 @@ mod tests {
     use crate::policy::ToolRegistration;
     use crate::state::TenantId;
 
+    #[derive(Debug)]
+    struct RequiresApproval;
+
+    impl crate::policy::PolicyEvaluator for RequiresApproval {
+        fn evaluate(
+            &self,
+            _context: &InvocationContext,
+            _contract: &crate::contract::ToolContract,
+            _arguments: &serde_json::Value,
+        ) -> PolicyDecision {
+            PolicyDecision::RequireApproval
+        }
+    }
+
+    #[test]
+    fn approval_resumes_once_after_atomic_journal_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("journal.sqlite");
+        let runtime = open_runtime(&path);
+        let tool = ToolId("approved".to_owned());
+        let contract = crate::contract::ToolContract::from_json(br#"{"id":"approved","name":"Approved","source_type":"PYTHON_CALLABLE","source_id":"approved","contract_version":"1","owner":"host","input_schema":{"type":"object"}}"#).unwrap();
+        runtime
+            .register(ToolRegistration {
+                contract,
+                allowed_principals: HashSet::from(["alice".to_owned()]),
+                policy_version: "policy-1".to_owned(),
+                policy_evaluator: Some(Arc::new(RequiresApproval)),
+                allowed_approvers: HashMap::from([(
+                    TenantId("t1".to_owned()),
+                    HashSet::from(["ops".to_owned()]),
+                )]),
+            })
+            .unwrap();
+        let alice = context("alice", "t1");
+        let pending = match runtime
+            .prepare(&tool, br#"{"amount":1}"#, "invoice-1", &alice)
+            .unwrap()
+        {
+            BeginOutcome::Result(result) => result,
+            BeginOutcome::Permit(_) => panic!("approval required"),
+        };
+        assert_eq!(pending.state, ExecutionState::AwaitingApproval);
+        assert!(pending.approval_request.is_some());
+        let connection = Connection::open(&path).unwrap();
+        let count: i64 = connection
+            .query_row("SELECT COUNT(*) FROM invocations", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(count, 0);
+        assert!(
+            runtime
+                .issue_approval(&pending.invocation_id, &context("ops", "t2"))
+                .is_err()
+        );
+        let token = runtime
+            .issue_approval(&pending.invocation_id, &context("ops", "t1"))
+            .unwrap();
+        let permit = match runtime
+            .resume(
+                &pending.invocation_id,
+                &token,
+                br#"{"amount":1}"#,
+                "invoice-1",
+                &alice,
+            )
+            .unwrap()
+        {
+            BeginOutcome::Permit(permit) => permit,
+            BeginOutcome::Result(_) => panic!("valid approval must dispatch"),
+        };
+        runtime.consume_permit(&permit).unwrap();
+        let result = runtime
+            .finalize(&permit, ExecutionState::Succeeded)
+            .unwrap();
+        assert_eq!(result.state, ExecutionState::Succeeded);
+        let replay = runtime
+            .resume(
+                &pending.invocation_id,
+                &token,
+                br#"{"amount":1}"#,
+                "invoice-1",
+                &alice,
+            )
+            .unwrap();
+        assert!(
+            matches!(replay, BeginOutcome::Result(result) if result.state == ExecutionState::Denied)
+        );
+        let counts: (i64, i64) = connection
+            .query_row(
+                "SELECT (SELECT COUNT(*) FROM invocations),
+                        (SELECT COUNT(*) FROM approval_nonces)",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(counts, (1, 1));
+    }
+
+    #[test]
+    fn stale_policy_and_expired_pending_never_dispatch() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("journal.sqlite");
+        let runtime = open_runtime(&path);
+        let tool = ToolId("approved".to_owned());
+        runtime
+            .register(ToolRegistration {
+                contract: crate::contract::ToolContract::from_json(br#"{"id":"approved","name":"Approved","source_type":"PYTHON_CALLABLE","source_id":"approved","contract_version":"1","owner":"host","input_schema":true}"#).unwrap(),
+                allowed_principals: HashSet::from(["alice".to_owned()]),
+                policy_version: "v1".to_owned(),
+                policy_evaluator: Some(Arc::new(RequiresApproval)),
+                allowed_approvers: HashMap::from([(
+                    TenantId("t1".to_owned()),
+                    HashSet::from(["ops".to_owned()]),
+                )]),
+            })
+            .unwrap();
+        let alice = context("alice", "t1");
+        let first = match runtime
+            .prepare(&tool, br#"{"x":1}"#, "scope", &alice)
+            .unwrap()
+        {
+            BeginOutcome::Result(result) => result,
+            BeginOutcome::Permit(_) => panic!("approval required"),
+        };
+        let first_token = runtime
+            .issue_approval(&first.invocation_id, &context("ops", "t1"))
+            .unwrap();
+        runtime
+            .registry
+            .write()
+            .unwrap()
+            .get_mut(&tool)
+            .unwrap()
+            .policy_version = "v2".to_owned();
+        let stale = runtime
+            .resume(
+                &first.invocation_id,
+                &first_token,
+                br#"{"x":1}"#,
+                "scope",
+                &alice,
+            )
+            .unwrap();
+        assert!(
+            matches!(stale, BeginOutcome::Result(result) if result.state == ExecutionState::Denied)
+        );
+        assert!(
+            !runtime
+                .pending_approvals
+                .lock()
+                .unwrap()
+                .contains_key(&first.invocation_id)
+        );
+
+        let second = match runtime
+            .prepare(&tool, br#"{"x":1}"#, "scope", &alice)
+            .unwrap()
+        {
+            BeginOutcome::Result(result) => result,
+            BeginOutcome::Permit(_) => panic!("approval required"),
+        };
+        let second_token = runtime
+            .issue_approval(&second.invocation_id, &context("ops", "t1"))
+            .unwrap();
+        runtime
+            .pending_approvals
+            .lock()
+            .unwrap()
+            .get_mut(&second.invocation_id)
+            .unwrap()
+            .request
+            .expires_at = 1;
+        let expired = runtime
+            .resume(
+                &second.invocation_id,
+                &second_token,
+                br#"{"x":1}"#,
+                "scope",
+                &alice,
+            )
+            .unwrap();
+        assert!(
+            matches!(expired, BeginOutcome::Result(result) if result.state == ExecutionState::ApprovalExpired)
+        );
+        assert_eq!(
+            Connection::open(&path)
+                .unwrap()
+                .query_row("SELECT COUNT(*) FROM invocations", [], |row| row
+                    .get::<_, i64>(0),)
+                .unwrap(),
+            0
+        );
+    }
+
     fn context(principal: &str, tenant: &str) -> InvocationContext {
         InvocationContext {
             principal_id: principal.to_owned(),
             agent_id: "agent".to_owned(),
             tenant_id: TenantId(tenant.to_owned()),
+            metadata: serde_json::Value::Null,
         }
     }
 
@@ -457,6 +1193,9 @@ mod tests {
             .register(ToolRegistration {
                 contract: crate::contract::ToolContract::from_json(br#"{"id":"refund","name":"Refund","source_type":"PYTHON_CALLABLE","source_id":"refund","contract_version":"1","owner":"host","input_schema":true}"#).unwrap(),
                 allowed_principals: HashSet::from(["alice".to_owned()]),
+                policy_version: crate::policy::BUILTIN_POLICY_VERSION.to_owned(),
+                policy_evaluator: None,
+                allowed_approvers: Default::default(),
             })
             .unwrap();
         runtime
@@ -502,6 +1241,9 @@ mod tests {
         runtime.register(ToolRegistration {
             contract: crate::contract::ToolContract::from_json(br#"{"id":"bounded","name":"Bounded","source_type":"PYTHON_CALLABLE","source_id":"bounded","contract_version":"1","owner":"host","input_schema":{"type":"object","required":["amount"],"properties":{"amount":{"type":"integer","minimum":1}}}}"#).unwrap(),
             allowed_principals: HashSet::from(["alice".to_owned()]),
+            policy_version: crate::policy::BUILTIN_POLICY_VERSION.to_owned(),
+            policy_evaluator: None,
+            allowed_approvers: Default::default(),
         }).unwrap();
         let alice = context("alice", "t1");
         let invalid = br#"{"amount":0}"#;

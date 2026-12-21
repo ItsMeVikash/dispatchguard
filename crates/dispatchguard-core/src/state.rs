@@ -86,6 +86,8 @@ pub enum ExecutionState {
     Validated,
     RejectedInvalid,
     Denied,
+    AwaitingApproval,
+    ApprovalExpired,
     Dispatching,
     Succeeded,
     FailedPreDispatch,
@@ -110,6 +112,8 @@ impl ExecutionState {
             Self::Validated => "VALIDATED",
             Self::RejectedInvalid => "REJECTED_INVALID",
             Self::Denied => "DENIED",
+            Self::AwaitingApproval => "AWAITING_APPROVAL",
+            Self::ApprovalExpired => "APPROVAL_EXPIRED",
             Self::Dispatching => "DISPATCHING",
             Self::Succeeded => "SUCCEEDED",
             Self::FailedPreDispatch => "FAILED_PRE_DISPATCH",
@@ -133,10 +137,12 @@ impl ExecutionState {
             ],
             Self::Validated => &[
                 Self::Denied,
+                Self::AwaitingApproval,
                 Self::FailedPreDispatch,
                 Self::CancelledPreDispatch,
                 Self::Dispatching,
             ],
+            Self::AwaitingApproval => &[Self::Denied, Self::ApprovalExpired, Self::Dispatching],
             Self::Dispatching => &[
                 Self::Succeeded,
                 Self::FailedPreDispatch,
@@ -151,6 +157,7 @@ impl ExecutionState {
             ],
             Self::RejectedInvalid
             | Self::Denied
+            | Self::ApprovalExpired
             | Self::Succeeded
             | Self::FailedPreDispatch
             | Self::FailedReported
@@ -174,6 +181,8 @@ impl ExecutionState {
             | Self::Validated
             | Self::RejectedInvalid
             | Self::Denied
+            | Self::AwaitingApproval
+            | Self::ApprovalExpired
             | Self::Dispatching
             | Self::Succeeded
             | Self::FailedPreDispatch
@@ -206,6 +215,20 @@ mod tests {
     #[test]
     fn invalid_transition_is_an_error() {
         assert!(S::Created.transition(S::Succeeded).is_err());
+        assert!(S::Denied.transition(S::Dispatching).is_err());
+    }
+
+    #[test]
+    fn approval_states_preserve_pre_dispatch_certainty() {
+        let pending = S::Validated.transition(S::AwaitingApproval).unwrap();
+        assert!(!pending.is_unknown());
+        assert_eq!(
+            pending.transition(S::ApprovalExpired),
+            Ok(S::ApprovalExpired)
+        );
+        assert_eq!(pending.transition(S::Denied), Ok(S::Denied));
+        assert_eq!(pending.transition(S::Dispatching), Ok(S::Dispatching));
+        assert!(S::ApprovalExpired.transition(S::Dispatching).is_err());
         assert!(S::Denied.transition(S::Dispatching).is_err());
     }
 }

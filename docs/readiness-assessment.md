@@ -12,6 +12,8 @@ The pre-fix [three-platform wheel run](https://github.com/ItsMeVikash/dispatchgu
 
 The newer [FR-004 wheel run for commit `38f8c01`](https://github.com/ItsMeVikash/dispatchguard/actions/runs/50736241859) passed the same Rust, full Python, and isolated panic-test steps on all three targets. Local full pytest passed 75 tests with one expected normal-wheel skip; the [validation record](validation.md) and [schema profile](schema-validation.md) describe the new input checks and their limits. This run is current-binary evidence for the FR-004 slice, not a production release verdict.
 
+The FR-005 policy and approval code now has local Rust, Python, security, fault, and cross-language vector evidence recorded in [validation.md](validation.md). Its own Linux, macOS, and Windows wheel matrix has not run, so the earlier FR-004 matrix must not be read as evidence for this new binary.
+
 ## P0 requirement status
 
 “Implemented” below means the present slice has focused tests; it is not a release-quality verdict. “Partial” identifies an implemented subset. The [PRD](PRD.md) remains authoritative if this summary lags the code.
@@ -22,7 +24,7 @@ The newer [FR-004 wheel run for commit `38f8c01`](https://github.com/ItsMeVikash
 | FR-002 | Sync Python callable runs through an async-facing host API; async target execution and full cancellation/deadline semantics are pending. | Partial |
 | FR-003 | Official MCP SDK adapter and negotiation are absent. | Not implemented |
 | FR-004 | Offline Draft 2020-12 input validation, bounded admission, and redacted invalid results pass local tests and the current three-platform wheel matrix. | Implemented for the current input path |
-| FR-005 | Core principal allowlist denies by default; policy interface, timeout, and bound approvals are absent. | Partial |
+| FR-005 | Local Rust/Python tests cover bounded policy callbacks, redacted decisions, single-use bound approvals, and atomic nonce/dispatch persistence. Three-platform CI for this new binary is pending. | Implemented for the local callable path; platform evidence pending |
 | FR-006 | Core represents unknown outcomes and sets the unknown flag. | Implemented for the current path |
 | FR-007 | Unresolved-action guard blocks ambiguous effectful replay; the complete retry matrix and framework behavior are pending. | Partial |
 | FR-008 | Cancellation is conservatively classified; absolute per-invocation deadlines are absent. | Partial |
@@ -36,7 +38,7 @@ The newer [FR-004 wheel run for commit `38f8c01`](https://github.com/ItsMeVikash
 | FR-016 | Per-hash drift policy and review API are absent. | Not implemented |
 | FR-022 | Rust core, PyO3 bindings, typed errors, panic tests, and the current three-platform wheel test matrix pass; later P0 integration and release evidence remain open. | Partial |
 
-The absence of approvals and execution limits makes the current build unsuitable as a general authorization boundary for high-impact tools. The host must still enforce its own identity and source-system permissions. [OWASP's agentic tool guidance](https://genai.owasp.org/agentic-applications-2026/asi02-tool-misuse-and-exploitation/) calls for least privilege and action-level approval for high-impact actions; these remain later DispatchGuard work. The local SQLite journal assumes a single process or writer and does not provide multi-replica deduplication.
+The missing execution limits, adapter evidence, and release gates make the current build unsuitable as a general authorization boundary for high-impact tools. The host must still enforce its own identity, authenticate approvers, and enforce source-system permissions. [OWASP's agentic tool guidance](https://genai.owasp.org/agentic-applications-2026/asi02-tool-misuse-and-exploitation/) calls for least privilege and action-level approval for high-impact actions. The local SQLite journal assumes a single process or writer and does not provide multi-replica deduplication.
 
 ## Performance evidence and limits
 
@@ -49,4 +51,4 @@ The local [Gate D script](../tests/benchmarks/local_gate_d.py) on macOS arm64, P
 - PRD section 17 requires a threat model, stable evidence tables and error definitions, benchmark results, supply-chain review, SBOM, trusted publishing, and a license/dependency review. The repository currently has no `LICENSE`; [GitHub explains](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository) that public visibility alone does not grant open-source reuse rights.
 - Gate C needs independent developer integrations; Gate E needs preference evidence from those participants. Neither has been evaluated. Gate D's historical walking-skeleton evidence is separate from the current binary's green wheel matrix. Gates A and B were retired by the owner.
 
-The next product build step after FR-004 is the PRD's trusted policy and approval path. Later adapter integration must preserve the core's permit, authorization, uncertainty, and redaction rules; no current result establishes that MCP or framework integrations meet them.
+The FR-005 policy and approval path is under local verification; later adapter integration must preserve the core's permit, authorization, uncertainty, and redaction rules. No current result establishes that MCP or framework integrations meet them.

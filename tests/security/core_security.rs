@@ -13,6 +13,9 @@ fn runtime(path: &std::path::Path) -> Runtime {
         .register(ToolRegistration {
             contract: ToolContract::from_json(br#"{"id":"tool","name":"Tool","source_type":"PYTHON_CALLABLE","source_id":"tool","contract_version":"1","owner":"host","input_schema":true}"#).unwrap(),
             allowed_principals: HashSet::from(["alice".to_owned()]),
+            policy_version: dispatchguard_core::policy::BUILTIN_POLICY_VERSION.to_owned(),
+            policy_evaluator: None,
+            allowed_approvers: Default::default(),
         })
         .unwrap();
     runtime
@@ -23,6 +26,7 @@ fn context(principal: &str) -> InvocationContext {
         principal_id: principal.to_owned(),
         agent_id: "agent".to_owned(),
         tenant_id: TenantId("tenant".to_owned()),
+        metadata: serde_json::Value::Null,
     }
 }
 

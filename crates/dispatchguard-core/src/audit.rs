@@ -15,6 +15,7 @@ pub struct AuditEvent {
     pub agent_id: String,
     pub state: ExecutionState,
     pub retry_decision: Option<RetryDecision>,
+    pub reason_code: Option<&'static str>,
     pub unknown: bool,
     pub arguments_hmac: Vec<u8>,
     pub hmac_key_id: String,

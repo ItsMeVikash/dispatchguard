@@ -1,0 +1,25 @@
+{
+  "root_key_hex": "0707070707070707070707070707070707070707070707070707070707070707",
+  "arguments": {
+    "b": 2,
+    "a": 1
+  },
+  "claims": {
+    "invocation_id": "inv",
+    "tool_id": "tool",
+    "principal_id": "alice",
+    "agent_id": "agent",
+    "tenant_id": "tenant",
+    "arguments_hash": "baad79851e40bf37bf974934d7678b08f6b6d99bcd73fe037522ca7086fda095",
+    "server_structural_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "server_semantic_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "local_contract_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "policy_version": "v1",
+    "approver_id": "ops",
+    "issued_at": 100,
+    "expires_at": 200,
+    "nonce": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+  },
+  "expected_arguments_hash": "baad79851e40bf37bf974934d7678b08f6b6d99bcd73fe037522ca7086fda095",
+  "expected_token": "DGAP1.eyJhZ2VudF9pZCI6ImFnZW50IiwiYXBwcm92ZXJfaWQiOiJvcHMiLCJhcmd1bWVudHNfaGFzaCI6ImJhYWQ3OTg1MWU0MGJmMzdiZjk3NDkzNGQ3Njc4YjA4ZjZiNmQ5OWJjZDczZmUwMzc1MjJjYTcwODZmZGEwOTUiLCJleHBpcmVzX2F0IjoyMDAsImludm9jYXRpb25faWQiOiJpbnYiLCJpc3N1ZWRfYXQiOjEwMCwibG9jYWxfY29udHJhY3RfaGFzaCI6ImRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGQiLCJub25jZSI6ImVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlIiwicG9saWN5X3ZlcnNpb24iOiJ2MSIsInByaW5jaXBhbF9pZCI6ImFsaWNlIiwic2VydmVyX3NlbWFudGljX2hhc2giOiJjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjIiwic2VydmVyX3N0cnVjdHVyYWxfaGFzaCI6ImJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmIiLCJ0ZW5hbnRfaWQiOiJ0ZW5hbnQiLCJ0b29sX2lkIjoidG9vbCJ9.M04Cjkpj_fcjBY6d12DAPzEqUiOsfMc2RRPymFePXHk"
+}
