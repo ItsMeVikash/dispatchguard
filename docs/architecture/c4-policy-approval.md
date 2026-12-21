@@ -1,6 +1,6 @@
 # FR-005 policy and approval boundary
 
-This C4 view describes the approved [FR-005 proposal](../../openspec/changes/trusted-policy-approval-binding/proposal.md) and [ADRs 0011–0012](../adr/README.md). DispatchGuard is embedded in the host process; these containers describe code ownership, not separate deployed services.
+This C4 view describes the approved [FR-005 proposal](../../openspec/changes/archive/2026-12-21-trusted-policy-approval-binding/proposal.md) and [ADRs 0011–0012](../adr/README.md). DispatchGuard is embedded in the host process; these containers describe code ownership, not separate deployed services.
 
 ```mermaid
 C4Context

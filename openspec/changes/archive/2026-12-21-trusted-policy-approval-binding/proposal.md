@@ -1,6 +1,6 @@
 ## Why
 
-The callable runtime now validates arguments but can only apply a principal allowlist. [PRD §5.3 and FR-005](../../../docs/PRD.md) require trusted policy decisions and bound, single-use approvals before dispatch. Without this boundary, a host cannot safely pause a high-impact call for human review and then resume the same validated operation.
+The callable runtime now validates arguments but can only apply a principal allowlist. [PRD §5.3 and FR-005](../../../../docs/PRD.md) require trusted policy decisions and bound, single-use approvals before dispatch. Without this boundary, a host cannot safely pause a high-impact call for human review and then resume the same validated operation.
 
 ## What Changes
 
@@ -25,7 +25,7 @@ The owner locked the scope and security choices in [grill-qa.md](grill-qa.md). T
 
 ## Impact
 
-**Requirements and layers.** This change covers FR-005 and the affected FR-001, FR-004, FR-006, FR-012–014, and FR-022 boundaries in the [PRD](../../../docs/PRD.md). Rust core owns policy evaluation, approval verification, state transitions, HMAC/key handling, nonce persistence, journal ordering, guard checks, and permit issuance. PyO3 transports validated data and callback decisions while containing panics and releasing the GIL for journal work. The Python API schedules callbacks off the event loop and exposes the host authentication, approval, and resume calls. The callable adapter receives a permit only after core checks. MCP and framework integrations are unchanged; `reference/` may provide test-only token vectors and is never shipped. This follows the [technical context](../../project.md).
+**Requirements and layers.** This change covers FR-005 and the affected FR-001, FR-004, FR-006, FR-012–014, and FR-022 boundaries in the [PRD](../../../../docs/PRD.md). Rust core owns policy evaluation, approval verification, state transitions, HMAC/key handling, nonce persistence, journal ordering, guard checks, and permit issuance. PyO3 transports validated data and callback decisions while containing panics and releasing the GIL for journal work. The Python API schedules callbacks off the event loop and exposes the host authentication, approval, and resume calls. The callable adapter receives a permit only after core checks. MCP and framework integrations are unchanged; `reference/` may provide test-only token vectors and is never shipped. This follows the [technical context](../../../project.md).
 
 **Invariants.** AGENTS.md §2 items 1–4 and 7 remain protected: an ambiguous effectful result stays unknown, `UNKNOWN` effect stays effectful, the unresolved-action guard blocks replay, `DISPATCHING` precedes any dispatch, and no adapter bypasses a single-use permit. Item 6 is expanded with deny-by-default policy immediately before dispatch. Item 8 gains binding of every required approval field and single-use nonce. Items 9–11 require redacted errors/audit/journal, zeroized purpose-separated keys with constant-time verification, deterministic JCS bytes, and typed pre/post-dispatch panic containment. Item 5's MCP `isError` mapping is unchanged. Item 12's prohibited guarantees remain unclaimed. Tests must assert zero target calls for invalid, denied, awaiting, expired, replayed, and guard-blocked cases.
 

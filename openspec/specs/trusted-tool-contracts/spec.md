@@ -8,7 +8,7 @@ Define trusted contract registration, safe defaults, and the callable registrati
 
 ### Requirement: Trusted explicit contracts are registered atomically
 
-The Rust core SHALL register a developer-owned ToolContract with stable, nonempty `id`, `name`, `source_type`, `source_id`, `contract_version`, and `owner`, and a present strict-JSON `input_schema`. It SHALL accept Draft 2020-12 boolean or object schema roots, an optional output schema, and optional description, title, annotations, structural extensions, metadata, limits, scope identifier, idempotency, and retry policy. It SHALL strictly parse every JSON-bearing field and reject malformed or duplicate-key JSON and unsafe numeric values before registry insertion. It SHALL validate input and optional output schema documents against Draft 2020-12, treating absent `$schema` as that draft and rejecting explicit other dialects. The v1 self-contained safety profile SHALL allow local `$ref`/`$defs` but SHALL reject external network or file references, unknown schema keywords, and regex patterns requiring backtracking. The core SHALL compile and retain the input validator, compute the three contract hashes, keep the trusted principal allowlist separate from contract data, and reject duplicate tool IDs even when their version changes. Registration SHALL be atomic: no target or contract is retained after any validation failure.
+The Rust core SHALL register a developer-owned ToolContract with stable, nonempty `id`, `name`, `source_type`, `source_id`, `contract_version`, and `owner`, and a present strict-JSON `input_schema`. It SHALL accept Draft 2020-12 boolean or object schema roots, an optional output schema, and optional description, title, annotations, structural extensions, metadata, limits, scope identifier, idempotency, and retry policy. It SHALL strictly parse every JSON-bearing field and reject malformed or duplicate-key JSON and unsafe numeric values before registry insertion. It SHALL validate input and optional output schema documents against Draft 2020-12, treating absent `$schema` as that draft and rejecting explicit other dialects. The v1 self-contained safety profile SHALL allow local `$ref`/`$defs` but SHALL reject external network or file references, unknown schema keywords, and regex patterns requiring backtracking. The core SHALL compile and retain the input validator, compute the three contract hashes, keep the trusted principal allowlist separate from contract data, and reject duplicate tool IDs even when their version changes. Registration SHALL be atomic: no target or contract is retained after any validation failure. Trusted registration SHALL optionally attach a Python policy callback with a stable nonempty policy version and per-tool, tenant-scoped approver rules; allowlist-only registrations SHALL retain a built-in version. Policy and approver configuration SHALL remain separate from the three contract-hash field sets.
 
 #### Scenario: Complete callable contract is registered
 - **WHEN** a trusted host registers a valid `PYTHON_CALLABLE` contract and a nonempty principal allowlist
@@ -49,6 +49,18 @@ The Rust core SHALL register a developer-owned ToolContract with stable, nonempt
 #### Scenario: Unknown keyword or backtracking pattern
 - **WHEN** a schema contains a misspelled keyword or a `pattern` requiring backtracking
 - **THEN** registration rejects the contract with a redacted error and the target invocation count is zero
+
+#### Scenario: Callback registration requires a version
+- **WHEN** a host registers a custom policy callback without a stable nonempty policy version
+- **THEN** registration fails before retaining the target and no target invocation occurs
+
+#### Scenario: Existing allowlist-only registration remains valid
+- **WHEN** a host registers a valid callable contract with an allowlist and no policy callback
+- **THEN** registration succeeds with the built-in policy version and its existing allowlist behavior
+
+#### Scenario: Approver rules do not alter contract hashes
+- **WHEN** trusted approver rules or the policy callback configuration change while contract fields remain identical
+- **THEN** the three contract-hash values remain identical and any pending approval is governed by its separately bound policy version
 
 ### Requirement: Trusted safety fields retain conservative defaults
 

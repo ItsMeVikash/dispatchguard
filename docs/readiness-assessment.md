@@ -12,7 +12,7 @@ The pre-fix [three-platform wheel run](https://github.com/ItsMeVikash/dispatchgu
 
 The newer [FR-004 wheel run for commit `38f8c01`](https://github.com/ItsMeVikash/dispatchguard/actions/runs/50736241859) passed the same Rust, full Python, and isolated panic-test steps on all three targets. Local full pytest passed 75 tests with one expected normal-wheel skip; the [validation record](validation.md) and [schema profile](schema-validation.md) describe the new input checks and their limits. This run is current-binary evidence for the FR-004 slice, not a production release verdict.
 
-The FR-005 policy and approval code now has local Rust, Python, security, fault, and cross-language vector evidence recorded in [validation.md](validation.md). Its own Linux, macOS, and Windows wheel matrix has not run, so the earlier FR-004 matrix must not be read as evidence for this new binary.
+The FR-005 policy and approval code has local Rust, Python, security, fault, and cross-language vector evidence recorded in [validation.md](validation.md). The [CI run for commit `8e902f0`](https://github.com/ItsMeVikash/dispatchguard/actions/runs/50785974191) passed its Rust, clean-installed full Python, and isolated panic wheel steps on Linux x86_64, macOS arm64, and Windows x86_64. This is current-binary evidence for the callable path, not a production release verdict.
 
 ## P0 requirement status
 
@@ -24,7 +24,7 @@ The FR-005 policy and approval code now has local Rust, Python, security, fault,
 | FR-002 | Sync Python callable runs through an async-facing host API; async target execution and full cancellation/deadline semantics are pending. | Partial |
 | FR-003 | Official MCP SDK adapter and negotiation are absent. | Not implemented |
 | FR-004 | Offline Draft 2020-12 input validation, bounded admission, and redacted invalid results pass local tests and the current three-platform wheel matrix. | Implemented for the current input path |
-| FR-005 | Local Rust/Python tests cover bounded policy callbacks, redacted decisions, single-use bound approvals, and atomic nonce/dispatch persistence. Three-platform CI for this new binary is pending. | Implemented for the local callable path; platform evidence pending |
+| FR-005 | Rust/Python tests cover bounded policy callbacks, redacted decisions, single-use bound approvals, and atomic nonce/dispatch persistence; the current three-platform wheel matrix passed. | Implemented for the callable path |
 | FR-006 | Core represents unknown outcomes and sets the unknown flag. | Implemented for the current path |
 | FR-007 | Unresolved-action guard blocks ambiguous effectful replay; the complete retry matrix and framework behavior are pending. | Partial |
 | FR-008 | Cancellation is conservatively classified; absolute per-invocation deadlines are absent. | Partial |

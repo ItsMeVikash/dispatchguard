@@ -1,6 +1,6 @@
 # FR-005 locked decisions
 
-These owner decisions govern the proposal and later design, specs, and tasks. The [PRD](../../../docs/PRD.md), [project context](../../project.md), and [AGENTS.md](../../../AGENTS.md) remain authoritative if a summary here is incomplete.
+These owner decisions govern the proposal and later design, specs, and tasks. The [PRD](../../../../docs/PRD.md), [project context](../../../project.md), and [AGENTS.md](../../../../AGENTS.md) remain authoritative if a summary here is incomplete.
 
 1. **Scope.** Cover the complete FR-005 path: trusted `ALLOW`, `DENY`, and `REQUIRE_APPROVAL` policy; `AWAITING_APPROVAL`; and bound, single-use `resume()`. Leave contract drift review (FR-016) and execution limits (FR-008–010) to later changes. Owner approved this scope.
 2. **Policy callback.** Support a trusted Python policy callback in this change. The core must still own the final authorization decision immediately before dispatch, and callback errors or timeout must deny. The callback transport, timeout, and result binding require the next decision.
@@ -23,4 +23,4 @@ These owner decisions govern the proposal and later design, specs, and tasks. Th
 19. **Denial invalidates pending.** A newly guard-blocked scope or a current policy `DENY` on `resume()` terminates and invalidates that pending approval; a fresh invocation is required after the block or policy issue is resolved. The target count remains zero. Owner approved this rule.
 20. **Approver scope.** Trusted approver rules are per-tool and tenant-scoped. `issue_approval` accepts only a host-authenticated approver authorized for the pending request's tool and tenant; model input and arguments grant no approval authority. Owner approved this narrower authorization boundary.
 
-The owner approved the [proposal](proposal.md) and the drafts of [ADR-0011](../../../docs/adr/0011-bounded-python-policy-callback.md) and [ADR-0012](../../../docs/adr/0012-single-use-approval-binding.md). Both ADRs are accepted and indexed. The [design](design.md), [specs](specs/trusted-policy-approval/spec.md), and [tasks](tasks.md) use the decisions above.
+The owner approved the [proposal](proposal.md) and the drafts of [ADR-0011](../../../../docs/adr/0011-bounded-python-policy-callback.md) and [ADR-0012](../../../../docs/adr/0012-single-use-approval-binding.md). Both ADRs are accepted and indexed. The [design](design.md), [specs](specs/trusted-policy-approval/spec.md), and [tasks](tasks.md) use the decisions above.

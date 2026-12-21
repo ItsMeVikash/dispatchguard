@@ -7,7 +7,7 @@ Specify the walking-skeleton authorization, durable dispatch, outcome certainty,
 ## Requirements
 
 ### Requirement: Dispatch requires trusted authorization and a durable permit
-The core SHALL derive identity and effect classification from trusted host registration and context, SHALL treat an unclassified effect as effectful, and SHALL evaluate policy and the unresolved-action guard immediately before dispatch. It SHALL deny dispatch if either check cannot be completed. It SHALL durably record `DISPATCHING` before issuing an opaque, invocation-bound, single-use `DispatchPermit`. The callable adapter SHALL NOT invoke the target without that permit.
+The core SHALL derive identity and effect classification from trusted host registration and context, SHALL treat an unclassified effect as effectful, and SHALL evaluate the trusted allowlist, current policy, and unresolved-action guard immediately before dispatch. A `REQUIRE_APPROVAL` decision SHALL pause before dispatch; only a bound valid token may resume it. A denial SHALL return a redacted `DENIED` result. It SHALL deny dispatch if either check cannot be completed. It SHALL durably record `DISPATCHING` before issuing an opaque, invocation-bound, single-use `DispatchPermit`. The callable adapter SHALL NOT invoke the target without that permit.
 
 #### Scenario: Policy denies a valid call
 - **WHEN** a valid call is denied by the trusted policy
@@ -37,9 +37,17 @@ The core SHALL derive identity and effect classification from trusted host regis
 - **WHEN** an adapter presents a consumed permit or a permit bound to another invocation
 - **THEN** the core refuses the operation and no second target invocation occurs
 
+#### Scenario: Awaiting approval has no dispatch
+- **WHEN** a valid call requires approval and no token has been verified
+- **THEN** it remains `AWAITING_APPROVAL`, no `DISPATCHING` row or permit exists, and the target invocation count is zero
+
+#### Scenario: Approval and dispatch share a durable boundary
+- **WHEN** a valid token resumes an authorized effectful call
+- **THEN** nonce use and `DISPATCHING` are durably committed before the first target action
+
 ### Requirement: Execution states preserve certainty
 
-The core SHALL enforce legal state transitions through one transition function. It SHALL move invalid invocations from `CREATED` to terminal `REJECTED_INVALID` before policy or dispatch, returning a redacted result with no dispatch journal row or permit. It SHALL report `UNKNOWN_AFTER_DISPATCH` with an explicit unknown flag whenever an effectful call may have reached the target but lacks a definitive outcome. It SHALL NOT report such a call as a confirmed failure.
+The core SHALL enforce legal state transitions through one transition function. It SHALL move invalid invocations from `CREATED` to terminal `REJECTED_INVALID` before policy or dispatch, returning a redacted result with no dispatch journal row or permit. It SHALL permit `VALIDATED → AWAITING_APPROVAL`, pre-dispatch `AWAITING_APPROVAL → DENIED` or `APPROVAL_EXPIRED`, and `AWAITING_APPROVAL → DISPATCHING` only after bound approval and a durable journal commit. It SHALL report `UNKNOWN_AFTER_DISPATCH` with an explicit unknown flag whenever an effectful call may have reached the target but lacks a definitive outcome. It SHALL NOT report such a call as a confirmed failure.
 
 #### Scenario: Response lost after callable begins
 - **WHEN** an effectful callable may have acted and its definitive result is lost
@@ -56,6 +64,14 @@ The core SHALL enforce legal state transitions through one transition function. 
 #### Scenario: Rejected request does not weaken later certainty
 - **WHEN** an invalid invocation is followed by a separate authorized effectful invocation whose outcome becomes ambiguous
 - **THEN** only the invalid invocation is `REJECTED_INVALID`; the later outcome remains `UNKNOWN_AFTER_DISPATCH` with replay blocked under the existing guard
+
+#### Scenario: Approval expires before dispatch
+- **WHEN** the pending approval expires before a permit is issued
+- **THEN** the state is terminal `APPROVAL_EXPIRED`, the unknown flag is false, and the target invocation count is zero
+
+#### Scenario: Denied approval does not change later uncertainty
+- **WHEN** one call is denied before dispatch and a later separate effectful call has an ambiguous outcome
+- **THEN** the first remains `DENIED` and the later call remains `UNKNOWN_AFTER_DISPATCH` with replay blocked
 
 ### Requirement: Ambiguous effectful calls block replay until authenticated resolution
 The core SHALL persist an `UnresolvedAction` keyed by `(tenant_id, tool_id, scope_key)` after an effectful `UNKNOWN_AFTER_DISPATCH`, `CANCELLED_AFTER_DISPATCH`, or `FAILED_REPORTED` with trusted `failure_semantics = UNKNOWN`. The default retry decision SHALL be `DENY_RETRY`. The block SHALL survive restart and SHALL be cleared only through `resolve()` by an authenticated host actor with a recorded outcome of `APPLIED`, `NOT_APPLIED`, or `ABANDONED`.
@@ -96,8 +112,12 @@ On startup the core SHALL convert every unfinished `DISPATCHING` record to `UNKN
 - **THEN** the runtime does not return a confirmed safe-to-retry failure and recovery retains a conservative unknown outcome
 
 ### Requirement: Persistence and errors exclude secrets
-The runtime SHALL omit credentials, tokens, raw arguments, and raw results from journal rows, audit events, logs, and error messages. Any stored argument correlation value SHALL be a keyed HMAC, not a plain hash.
+The runtime SHALL omit credentials, tokens, raw arguments, and raw results from journal rows, audit events, logs, and error messages. Any stored argument correlation value SHALL be a keyed HMAC, not a plain hash. The approval nonce ledger SHALL store no token text or raw policy metadata.
 
 #### Scenario: Canary secrets are present in untrusted data
 - **WHEN** canary secrets occur in arguments, headers, callable errors, and output
 - **THEN** no canary appears in a journal row, audit event, log line, or returned error text
+
+#### Scenario: Approval canaries do not reach durable records
+- **WHEN** policy metadata, an approval token, or rejected arguments contain canary secrets
+- **THEN** journal rows, audit events, logs, and returned errors contain no canary
