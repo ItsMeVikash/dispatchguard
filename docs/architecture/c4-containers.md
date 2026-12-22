@@ -1,6 +1,6 @@
 # Planned callable execution limits: containers
 
-This diagram shows the planned library layers for FR-002/008/009/010. It is a design target, not current implementation evidence. See [ADR-0013](../adr/0013-two-phase-callable-admission-and-deadline.md) and [ADR-0014](../adr/0014-bounded-callable-output-withholding.md).
+This diagram shows the implemented library layers for FR-002/008/009/010. See [ADR-0013](../adr/0013-two-phase-callable-admission-and-deadline.md) and [ADR-0014](../adr/0014-bounded-callable-output-withholding.md).
 
 ```mermaid
 C4Container

@@ -43,4 +43,4 @@
 - [x] 6.2 Update `docs/readiness-assessment.md` and `docs/validation.md` with implementation evidence and remaining FR-007/011/013/003/015/016 limits; do not claim production readiness or unmeasured performance.
 - [x] 6.3 Run `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo deny check`, and `cargo audit`; record the results and any offline advisory limitation.
 - [x] 6.4 Run `maturin develop`, `pytest -q`, `pytest tests/fault_injection tests/conformance -q`, `ruff`, and `mypy --strict`; retain the separate feature-gated panic wheel check and record results.
-- [ ] 6.5 Run strict OpenSpec validation and scoped verification; after an authorized push, confirm the full Linux, macOS, and Windows clean-wheel suite and update the validation record before sync/archive.
+- [x] 6.5 Run strict OpenSpec validation and scoped verification; after an authorized push, confirm the full Linux, macOS, and Windows clean-wheel suite and update the validation record before sync/archive.

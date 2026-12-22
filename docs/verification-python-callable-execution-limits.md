@@ -1,0 +1,11 @@
+# Python callable execution limits: verification
+
+Verified 2026-12-22 for FR-002, FR-008, FR-009, and FR-010 against [the PRD](PRD.md) and the [archived change](../openspec/changes/archive/2026-12-22-python-callable-execution-limits/proposal.md).
+
+The Rust core retains the final authorization and durable `DISPATCHING` boundary. Its admission lease binds the invocation and tool; the Python layer bounds preflight, active work, and waiting. Local tests cover changed policy after preflight, expired deadlines, lock/read-only/full journal failures at final dispatch, cancellation before and after dispatch, continued worker occupancy after timeout, cross-loop admission, awaitable targets, output withholding, and redaction. Unknown outcomes retain `unknown=True` and the effectful guard.
+
+Local verification passed `cargo fmt --all -- --check`, Clippy with warnings denied, `cargo test --workspace` (58 core unit/property tests plus integration suites), a debug abi3 wheel build and pip-backed `maturin develop`, full pytest (96 passed, one expected normal-wheel skip), fault/conformance pytest (61 passed), Ruff, strict mypy, and a separate feature-gated panic wheel test (one passed). Offline `cargo deny check` passed from a writable cached advisory database, and `cargo audit --no-fetch` found no advisory among 142 locked crates against 1,662 cached advisories. The cache was not refreshed from the network. Strict OpenSpec change and new main-spec validation passed.
+
+The [CI run for `b6ec802`](https://github.com/ItsMeVikash/dispatchguard/actions/runs/51054892614) passed on Linux x86_64, macOS arm64, and Windows x86_64. Each job passed workspace Rust tests, built and clean-installed the normal wheel for full Python tests, then built and checked the separate panic-injection wheel.
+
+The [callable limits guide](callable-limits.md) records the finite defaults and local normal, sustained, and 10× overload samples. These do not establish production capacity or release readiness. FR-007 retry behavior, FR-011 audit delivery, FR-013 remaining durability scope, FR-003 MCP, FR-015 framework integration, and FR-016 drift review remain open as described in the [readiness assessment](readiness-assessment.md).

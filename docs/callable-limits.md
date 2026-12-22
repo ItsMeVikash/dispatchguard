@@ -1,6 +1,6 @@
 # Callable execution limits
 
-The current local FR-002/008/009/010 implementation uses these per-runtime defaults. The [OpenSpec change](../openspec/changes/python-callable-execution-limits/proposal.md) records their scope and acceptance criteria. Cross-platform CI for this binary is still pending.
+The FR-002/008/009/010 implementation uses these per-runtime defaults. The [OpenSpec change](../openspec/changes/archive/2026-12-22-python-callable-execution-limits/proposal.md) records their scope and acceptance criteria. The [three-platform wheel CI run](https://github.com/ItsMeVikash/dispatchguard/actions/runs/51054892614) passed for commit `b6ec802`.
 
 | Limit | Finite default | Scope |
 | --- | ---: | --- |

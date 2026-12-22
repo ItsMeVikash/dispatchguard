@@ -1,6 +1,6 @@
 # Planned callable execution limits: system context
 
-This is the planned FR-002/008/009/010 boundary for the `python-callable-execution-limits` change, not a claim that those limits are implemented. See the [proposal](../../openspec/changes/python-callable-execution-limits/proposal.md) and [ADR-0013](../adr/0013-two-phase-callable-admission-and-deadline.md).
+This is the implemented callable boundary for FR-002/008/009/010; the release remains development-stage. See the [proposal](../../openspec/changes/archive/2026-12-22-python-callable-execution-limits/proposal.md) and [ADR-0013](../adr/0013-two-phase-callable-admission-and-deadline.md).
 
 ```mermaid
 C4Context
