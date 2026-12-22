@@ -1,5 +1,7 @@
 use std::path::Path;
 use std::sync::Mutex;
+#[cfg(test)]
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use hmac::{Hmac, KeyInit, Mac};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -24,6 +26,8 @@ pub enum JournalError {
 pub struct SqliteJournal {
     connection: Mutex<Connection>,
     key_id: String,
+    #[cfg(test)]
+    full_next_write: AtomicBool,
 }
 
 pub struct DispatchRecord<'a> {
@@ -121,7 +125,23 @@ impl SqliteJournal {
         Ok(Self {
             connection: Mutex::new(connection),
             key_id: key_id.to_owned(),
+            #[cfg(test)]
+            full_next_write: AtomicBool::new(false),
         })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn inject_full_next_write(&self) {
+        self.full_next_write.store(true, Ordering::Release);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_query_only(&self) -> Result<(), JournalError> {
+        self.connection
+            .lock()
+            .map_err(|_| JournalError::Unavailable)?
+            .execute_batch("PRAGMA query_only=ON")
+            .map_err(JournalError::Storage)
     }
 
     /// Commit DISPATCHING before the caller may issue a permit or start an adapter.
@@ -146,6 +166,13 @@ impl SqliteJournal {
         record: &DispatchRecord<'_>,
         nonce: Option<&str>,
     ) -> Result<(), JournalError> {
+        #[cfg(test)]
+        if self.full_next_write.swap(false, Ordering::AcqRel) {
+            return Err(JournalError::Storage(rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_FULL),
+                None,
+            )));
+        }
         if record.hmac_key_id != self.key_id {
             return Err(JournalError::Unavailable);
         }

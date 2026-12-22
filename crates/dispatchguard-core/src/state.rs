@@ -133,6 +133,7 @@ impl ExecutionState {
             Self::Created => &[
                 Self::Validated,
                 Self::RejectedInvalid,
+                Self::FailedPreDispatch,
                 Self::CancelledPreDispatch,
             ],
             Self::Validated => &[
@@ -142,7 +143,13 @@ impl ExecutionState {
                 Self::CancelledPreDispatch,
                 Self::Dispatching,
             ],
-            Self::AwaitingApproval => &[Self::Denied, Self::ApprovalExpired, Self::Dispatching],
+            Self::AwaitingApproval => &[
+                Self::Denied,
+                Self::ApprovalExpired,
+                Self::FailedPreDispatch,
+                Self::CancelledPreDispatch,
+                Self::Dispatching,
+            ],
             Self::Dispatching => &[
                 Self::Succeeded,
                 Self::FailedPreDispatch,
@@ -230,5 +237,38 @@ mod tests {
         assert_eq!(pending.transition(S::Dispatching), Ok(S::Dispatching));
         assert!(S::ApprovalExpired.transition(S::Dispatching).is_err());
         assert!(S::Denied.transition(S::Dispatching).is_err());
+    }
+
+    #[test]
+    fn deadline_and_cancellation_before_dispatch_are_terminal() {
+        assert_eq!(
+            S::Created.transition(S::FailedPreDispatch),
+            Ok(S::FailedPreDispatch)
+        );
+        assert_eq!(
+            S::Created.transition(S::CancelledPreDispatch),
+            Ok(S::CancelledPreDispatch)
+        );
+        assert_eq!(
+            S::Validated.transition(S::FailedPreDispatch),
+            Ok(S::FailedPreDispatch)
+        );
+        assert_eq!(
+            S::Validated.transition(S::CancelledPreDispatch),
+            Ok(S::CancelledPreDispatch)
+        );
+        assert_eq!(
+            S::AwaitingApproval.transition(S::FailedPreDispatch),
+            Ok(S::FailedPreDispatch)
+        );
+        assert_eq!(
+            S::AwaitingApproval.transition(S::CancelledPreDispatch),
+            Ok(S::CancelledPreDispatch)
+        );
+        assert!(S::FailedPreDispatch.transition(S::Dispatching).is_err());
+        assert!(S::CancelledPreDispatch.transition(S::Dispatching).is_err());
+        assert!(S::Dispatching.transition(S::CancelledPreDispatch).is_err());
+        assert!(S::Dispatching.transition(S::CancelledAfterDispatch).is_ok());
+        assert!(S::CancelledAfterDispatch.is_unknown());
     }
 }

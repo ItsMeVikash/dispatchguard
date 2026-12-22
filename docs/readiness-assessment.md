@@ -1,6 +1,6 @@
 # DispatchGuard readiness assessment
 
-**Reviewed 2026-12-21. Status: development-stage execution safety skeleton; not ready for production tool execution.** This is an evidence review against the [PRD](PRD.md) and its release criteria in sections 15, 17, and 19, not a penetration test or a certification. The scope and reporting choices were confirmed in the [OpenSpec decision record](../openspec/changes/archive/2026-12-19-cross-platform-validation-hardening/grill-qa.md).
+**Reviewed 2026-12-22. Status: development-stage execution safety layer; not ready for production tool execution.** This is an evidence review against the [PRD](PRD.md) and its release criteria in sections 15, 17, and 19, not a penetration test or a certification. The scope and reporting choices were confirmed in the [OpenSpec decision record](../openspec/changes/archive/2026-12-19-cross-platform-validation-hardening/grill-qa.md).
 
 ## What the current build proves
 
@@ -21,15 +21,15 @@ The FR-005 policy and approval code has local Rust, Python, security, fault, and
 | PRD ID | Current evidence | Status |
 | --- | --- | --- |
 | FR-001 | Trusted, explicit callable contracts register with stable IDs. | Implemented for the callable path |
-| FR-002 | Sync Python callable runs through an async-facing host API; async target execution and full cancellation/deadline semantics are pending. | Partial |
+| FR-002 | Local tests cover sync and awaitable Python callables, including async callable objects; cross-platform verification of this binary is pending. | Implemented locally for the callable path |
 | FR-003 | Official MCP SDK adapter and negotiation are absent. | Not implemented |
 | FR-004 | Offline Draft 2020-12 input validation, bounded admission, and redacted invalid results pass local tests and the current three-platform wheel matrix. | Implemented for the current input path |
 | FR-005 | Rust/Python tests cover bounded policy callbacks, redacted decisions, single-use bound approvals, and atomic nonce/dispatch persistence; the current three-platform wheel matrix passed. | Implemented for the callable path |
 | FR-006 | Core represents unknown outcomes and sets the unknown flag. | Implemented for the current path |
 | FR-007 | Unresolved-action guard blocks ambiguous effectful replay; the complete retry matrix and framework behavior are pending. | Partial |
-| FR-008 | Cancellation is conservatively classified; absolute per-invocation deadlines are absent. | Partial |
-| FR-009 | Global/per-tool concurrency limits and bounded queues are absent. | Not implemented |
-| FR-010 | `max_output_bytes` is declared in contracts but not enforced during invocation. | Not implemented |
+| FR-008 | Local tests cover monotonic effective deadlines, pre/post-dispatch cancellation states, and unknown timeout outcomes; broader race evidence remains open. | Partial |
+| FR-009 | Per-runtime preflight, global/per-tool admission, and waiting limits have local tests; sustained load and platform evidence remain open. | Partial |
+| FR-010 | Strict JSON output normalization and withholding have local FFI tests; cross-platform and adversarial output evidence remain open. | Partial |
 | FR-011 | Redacted audit metadata exists; full event fields and delivery/spool semantics are absent. | Partial |
 | FR-012 | Three versioned JCS-based hashes and Rust/Python vectors exist; the current full-suite wheel matrix passes all three targets. | Implemented for the current slice |
 | FR-013 | SQLite write-ahead dispatch and crash recovery exist; the full journal interface and remaining reliability behavior are pending. | Partial |
@@ -38,7 +38,7 @@ The FR-005 policy and approval code has local Rust, Python, security, fault, and
 | FR-016 | Per-hash drift policy and review API are absent. | Not implemented |
 | FR-022 | Rust core, PyO3 bindings, typed errors, panic tests, and the current three-platform wheel test matrix pass; later P0 integration and release evidence remain open. | Partial |
 
-The missing execution limits, adapter evidence, and release gates make the current build unsuitable as a general authorization boundary for high-impact tools. The host must still enforce its own identity, authenticate approvers, and enforce source-system permissions. [OWASP's agentic tool guidance](https://genai.owasp.org/agentic-applications-2026/asi02-tool-misuse-and-exploitation/) calls for least privilege and action-level approval for high-impact actions. The local SQLite journal assumes a single process or writer and does not provide multi-replica deduplication.
+The remaining execution-limit race evidence, adapter behavior, and release gates make the current build unsuitable as a general authorization boundary for high-impact tools. The host must still enforce its own identity, authenticate approvers, and enforce source-system permissions. [OWASP's agentic tool guidance](https://genai.owasp.org/agentic-applications-2026/asi02-tool-misuse-and-exploitation/) calls for least privilege and action-level approval for high-impact actions. The local SQLite journal assumes a single process or writer and does not provide multi-replica deduplication.
 
 ## Performance evidence and limits
 
@@ -51,4 +51,4 @@ The local [Gate D script](../tests/benchmarks/local_gate_d.py) on macOS arm64, P
 - PRD section 17 requires a threat model, stable evidence tables and error definitions, benchmark results, supply-chain review, SBOM, trusted publishing, and a license/dependency review. The repository currently has no `LICENSE`; [GitHub explains](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository) that public visibility alone does not grant open-source reuse rights.
 - Gate C needs independent developer integrations; Gate E needs preference evidence from those participants. Neither has been evaluated. Gate D's historical walking-skeleton evidence is separate from the current binary's green wheel matrix. Gates A and B were retired by the owner.
 
-The FR-005 policy and approval path is under local verification; later adapter integration must preserve the core's permit, authorization, uncertainty, and redaction rules. No current result establishes that MCP or framework integrations meet them.
+The FR-005 policy and approval path passed its recorded CI gate. The newer callable-limit path has local tests and measurements in [callable-limits.md](callable-limits.md); no three-platform result for that binary has been recorded yet. Later adapter integration must preserve the core's permit, authorization, uncertainty, and redaction rules. No current result establishes that MCP or framework integrations meet them.

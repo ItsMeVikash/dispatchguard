@@ -1,7 +1,8 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, RwLock, RwLockReadGuard};
+use std::sync::{Arc, Mutex, RwLock, RwLockReadGuard};
+use std::time::{Duration, Instant};
 
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
@@ -14,8 +15,8 @@ use crate::audit::AuditEvent;
 use crate::fingerprint::ContractHashes;
 use crate::journal::sqlite::{DispatchRecord, JournalError, SqliteJournal};
 use crate::policy::{
-    InvocationContext, PolicyDecision, RegistrationError, ToolRegistration, ToolRegistry,
-    evaluate_policy,
+    InvocationContext, PolicyDecision, RegisteredTool, RegistrationError, ToolRegistration,
+    ToolRegistry, evaluate_policy,
 };
 use crate::schema::{MAX_ARGUMENT_BYTES, MAX_JSON_DEPTH};
 use crate::state::{
@@ -48,6 +49,54 @@ pub enum RuntimeError {
     Unavailable,
     #[error("native panic contained before dispatch")]
     PanicBeforeDispatch,
+    #[error("callable admission overloaded")]
+    Overloaded,
+}
+
+const DEFAULT_GLOBAL_ACTIVE: usize = 16;
+const DEFAULT_PER_TOOL_ACTIVE: usize = 4;
+
+#[derive(Debug)]
+struct AdmissionState {
+    global_active: usize,
+    by_tool: HashMap<ToolId, usize>,
+    global_limit: usize,
+    per_tool_limit: usize,
+}
+
+#[derive(Debug)]
+struct LeaseInner {
+    state: Arc<Mutex<AdmissionState>>,
+    runtime_id: Uuid,
+    invocation_id: InvocationId,
+    tool_id: ToolId,
+    used: AtomicBool,
+}
+
+impl Drop for LeaseInner {
+    fn drop(&mut self) {
+        if let Ok(mut state) = self.state.lock() {
+            state.global_active = state.global_active.saturating_sub(1);
+            if let Some(active) = state.by_tool.get_mut(&self.tool_id) {
+                *active = active.saturating_sub(1);
+                if *active == 0 {
+                    state.by_tool.remove(&self.tool_id);
+                }
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct AdmissionLease {
+    inner: Arc<LeaseInner>,
+}
+
+impl AdmissionLease {
+    #[must_use]
+    pub fn invocation_id(&self) -> &InvocationId {
+        &self.inner.invocation_id
+    }
 }
 
 pub struct DispatchPermit {
@@ -63,6 +112,25 @@ pub struct DispatchPermit {
     failure_unknown: bool,
     consumed: AtomicBool,
     finalized: AtomicBool,
+    _lease: AdmissionLease,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OutputWithholding {
+    TooLarge,
+    NotJson,
+    NormalizationTimeout,
+}
+
+impl OutputWithholding {
+    #[must_use]
+    pub fn as_code(self) -> &'static str {
+        match self {
+            Self::TooLarge => "OUTPUT_TOO_LARGE",
+            Self::NotJson => "OUTPUT_NOT_JSON",
+            Self::NormalizationTimeout => "OUTPUT_NORMALIZATION_TIMEOUT",
+        }
+    }
 }
 
 impl DispatchPermit {
@@ -83,6 +151,8 @@ impl DispatchPermit {
             state,
             retry_decision: retry,
             reason_code: None,
+            output_withheld: false,
+            withheld_reason: None,
             unknown: state.is_unknown(),
             arguments_hmac: self.arguments_hmac.clone(),
             hmac_key_id: self.hmac_key_id.clone(),
@@ -101,6 +171,8 @@ pub struct ExecutionResult {
     pub unresolved_record_id: Option<i64>,
     pub reason_code: Option<&'static str>,
     pub approval_request: Option<ApprovalRequest>,
+    pub output_withheld: bool,
+    pub withheld_reason: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -128,6 +200,53 @@ pub enum BeginOutcome {
     Result(Box<ExecutionResult>),
 }
 
+pub struct Preflight {
+    runtime_id: Uuid,
+    invocation_id: InvocationId,
+    tool_id: ToolId,
+    arguments_hmac: Vec<u8>,
+    scope_hmac: Vec<u8>,
+    context: InvocationContext,
+    token_hmac: Option<Vec<u8>>,
+    consumed: AtomicBool,
+}
+
+impl Preflight {
+    #[must_use]
+    pub fn invocation_id(&self) -> &InvocationId {
+        &self.invocation_id
+    }
+
+    #[must_use]
+    pub fn tool_id(&self) -> &ToolId {
+        &self.tool_id
+    }
+}
+
+pub enum PreflightOutcome {
+    Ready(Box<Preflight>),
+    Result(Box<ExecutionResult>),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PreDispatchStop {
+    Deadline,
+    Cancelled,
+    Overloaded,
+}
+
+struct ResumeReady {
+    pending: PendingApproval,
+    tool: RegisteredTool,
+    arguments_hmac: Vec<u8>,
+    scope_hmac: Vec<u8>,
+}
+
+enum ResumeCheckOutcome {
+    Ready(Box<ResumeReady>),
+    Result(Box<ExecutionResult>),
+}
+
 pub struct Runtime {
     runtime_id: Uuid,
     registry: RwLock<ToolRegistry>,
@@ -139,6 +258,7 @@ pub struct Runtime {
     approval_signer: ApprovalSigner,
     pending_approvals: Mutex<HashMap<InvocationId, PendingApproval>>,
     approval_ttl_secs: u64,
+    admission: Arc<Mutex<AdmissionState>>,
 }
 
 const MAX_PENDING_APPROVALS: usize = 4_096;
@@ -194,6 +314,12 @@ impl Runtime {
             approval_signer,
             pending_approvals: Mutex::new(HashMap::new()),
             approval_ttl_secs: 300,
+            admission: Arc::new(Mutex::new(AdmissionState {
+                global_active: 0,
+                by_tool: HashMap::new(),
+                global_limit: DEFAULT_GLOBAL_ACTIVE,
+                per_tool_limit: DEFAULT_PER_TOOL_ACTIVE,
+            })),
         })
     }
 
@@ -213,6 +339,130 @@ impl Runtime {
         }
         self.approval_ttl_secs = seconds;
         Ok(())
+    }
+
+    pub fn set_admission_limits(
+        &mut self,
+        global_limit: usize,
+        per_tool_limit: usize,
+    ) -> Result<(), RuntimeError> {
+        if global_limit == 0
+            || per_tool_limit == 0
+            || per_tool_limit > global_limit
+            || global_limit > 1_024
+        {
+            return Err(RuntimeError::InvalidContract);
+        }
+        let mut state = self
+            .admission
+            .lock()
+            .map_err(|_| RuntimeError::Unavailable)?;
+        if state.global_active != 0 {
+            return Err(RuntimeError::Unavailable);
+        }
+        state.global_limit = global_limit;
+        state.per_tool_limit = per_tool_limit;
+        Ok(())
+    }
+
+    pub fn acquire_lease(
+        &self,
+        invocation_id: &InvocationId,
+        tool_id: &ToolId,
+    ) -> Result<AdmissionLease, RuntimeError> {
+        if self.registry()?.get(tool_id).is_none() {
+            return Err(RuntimeError::InvalidInvocation);
+        }
+        let mut state = self
+            .admission
+            .lock()
+            .map_err(|_| RuntimeError::Unavailable)?;
+        if state.global_active >= state.global_limit
+            || state.by_tool.get(tool_id).copied().unwrap_or(0) >= state.per_tool_limit
+        {
+            return Err(RuntimeError::Overloaded);
+        }
+        state.global_active += 1;
+        *state.by_tool.entry(tool_id.clone()).or_insert(0) += 1;
+        drop(state);
+        Ok(AdmissionLease {
+            inner: Arc::new(LeaseInner {
+                state: Arc::clone(&self.admission),
+                runtime_id: self.runtime_id,
+                invocation_id: invocation_id.clone(),
+                tool_id: tool_id.clone(),
+                used: AtomicBool::new(false),
+            }),
+        })
+    }
+
+    pub fn stop_pre_dispatch(
+        &self,
+        preflight: Option<&Preflight>,
+        tool_id: &ToolId,
+        arguments: Option<&[u8]>,
+        context: &InvocationContext,
+        stop: PreDispatchStop,
+    ) -> Result<ExecutionResult, RuntimeError> {
+        let (invocation_id, arguments_hmac) = match preflight {
+            Some(preflight) => {
+                if preflight.runtime_id != self.runtime_id
+                    || &preflight.tool_id != tool_id
+                    || &preflight.context != context
+                    || preflight.consumed.swap(true, Ordering::AcqRel)
+                {
+                    return Err(RuntimeError::InvalidPermit);
+                }
+                if preflight.token_hmac.is_some() {
+                    self.pending_approvals
+                        .lock()
+                        .map_err(|_| RuntimeError::Unavailable)?
+                        .remove(&preflight.invocation_id);
+                }
+                (
+                    preflight.invocation_id.clone(),
+                    preflight.arguments_hmac.clone(),
+                )
+            }
+            None => (
+                Self::new_invocation_id(),
+                match arguments {
+                    Some(arguments) => self.hmac(arguments)?,
+                    None => Vec::new(),
+                },
+            ),
+        };
+        let (state, reason) = match stop {
+            PreDispatchStop::Deadline => (ExecutionState::FailedPreDispatch, "DEADLINE_EXCEEDED"),
+            PreDispatchStop::Cancelled => (
+                ExecutionState::CancelledPreDispatch,
+                "CANCELLED_PRE_DISPATCH",
+            ),
+            PreDispatchStop::Overloaded => (ExecutionState::FailedPreDispatch, "OVERLOADED"),
+        };
+        self.pre_dispatch_result(
+            invocation_id,
+            tool_id,
+            context,
+            arguments_hmac,
+            state,
+            reason,
+            None,
+        )
+    }
+
+    pub fn stop_preflight(
+        &self,
+        preflight: &Preflight,
+        stop: PreDispatchStop,
+    ) -> Result<ExecutionResult, RuntimeError> {
+        self.stop_pre_dispatch(
+            Some(preflight),
+            &preflight.tool_id,
+            None,
+            &preflight.context,
+            stop,
+        )
     }
 
     pub fn register(&self, tool: ToolRegistration) -> Result<ContractHashes, RuntimeError> {
@@ -255,6 +505,20 @@ impl Runtime {
         }
     }
 
+    pub fn contract_limits(
+        &self,
+        tool_id: &ToolId,
+    ) -> Result<(Option<u64>, Option<u64>), RuntimeError> {
+        let registry = self.registry()?;
+        let tool = registry
+            .get(tool_id)
+            .ok_or(RuntimeError::InvalidInvocation)?;
+        Ok((
+            tool.contract.max_execution_time_ms,
+            tool.contract.max_output_bytes,
+        ))
+    }
+
     pub fn reject_invalid(
         &self,
         tool_id: &ToolId,
@@ -280,6 +544,8 @@ impl Runtime {
             state,
             retry_decision: Some(retry),
             reason_code: Some("INVALID_INVOCATION"),
+            output_withheld: false,
+            withheld_reason: None,
             unknown: false,
             arguments_hmac,
             hmac_key_id: self.key_id.clone(),
@@ -294,6 +560,8 @@ impl Runtime {
             unresolved_record_id: None,
             reason_code: Some("INVALID_INVOCATION"),
             approval_request: None,
+            output_withheld: false,
+            withheld_reason: None,
         })
     }
 
@@ -364,6 +632,46 @@ impl Runtime {
         scope_key: &str,
         context: &InvocationContext,
     ) -> Result<BeginOutcome, RuntimeError> {
+        match self.preflight_with_id(invocation_id, tool_id, arguments, scope_key, context)? {
+            PreflightOutcome::Ready(preflight) => {
+                let lease = self.acquire_lease(preflight.invocation_id(), preflight.tool_id())?;
+                self.finish_preflight(
+                    &preflight,
+                    &lease,
+                    arguments,
+                    scope_key,
+                    context,
+                    Duration::from_secs(30),
+                )
+            }
+            PreflightOutcome::Result(result) => Ok(BeginOutcome::Result(result)),
+        }
+    }
+
+    pub fn preflight(
+        &self,
+        tool_id: &ToolId,
+        arguments: &[u8],
+        scope_key: &str,
+        context: &InvocationContext,
+    ) -> Result<PreflightOutcome, RuntimeError> {
+        self.preflight_with_id(
+            Self::new_invocation_id(),
+            tool_id,
+            arguments,
+            scope_key,
+            context,
+        )
+    }
+
+    pub fn preflight_with_id(
+        &self,
+        invocation_id: InvocationId,
+        tool_id: &ToolId,
+        arguments: &[u8],
+        scope_key: &str,
+        context: &InvocationContext,
+    ) -> Result<PreflightOutcome, RuntimeError> {
         if self.journal_broken.load(Ordering::Acquire) {
             return Err(RuntimeError::JournalBeforeDispatch);
         }
@@ -399,7 +707,7 @@ impl Runtime {
                     "UNRESOLVED_PRIOR_ACTION",
                     None,
                 )
-                .map(|result| BeginOutcome::Result(Box::new(result)));
+                .map(|result| PreflightOutcome::Result(Box::new(result)));
         }
         match evaluate_policy(Some(&tool), context, &parsed) {
             PolicyDecision::Deny => self
@@ -412,7 +720,7 @@ impl Runtime {
                     "DENIED",
                     None,
                 )
-                .map(|result| BeginOutcome::Result(Box::new(result))),
+                .map(|result| PreflightOutcome::Result(Box::new(result))),
             PolicyDecision::RequireApproval => {
                 let now = current_unix_seconds()?;
                 let expires_at = now
@@ -451,7 +759,7 @@ impl Runtime {
                             "DENIED",
                             None,
                         )
-                        .map(|result| BeginOutcome::Result(Box::new(result)));
+                        .map(|result| PreflightOutcome::Result(Box::new(result)));
                 }
                 pending.insert(
                     invocation_id.clone(),
@@ -471,20 +779,109 @@ impl Runtime {
                     "APPROVAL_REQUIRED",
                     Some(request),
                 )
-                .map(|result| BeginOutcome::Result(Box::new(result)))
+                .map(|result| PreflightOutcome::Result(Box::new(result)))
             }
-            PolicyDecision::Allow => self
-                .dispatch(
-                    invocation_id,
-                    tool_id,
-                    &tool,
+            PolicyDecision::Allow => Ok(PreflightOutcome::Ready(Box::new(Preflight {
+                runtime_id: self.runtime_id,
+                invocation_id,
+                tool_id: tool_id.clone(),
+                arguments_hmac,
+                scope_hmac,
+                context: context.clone(),
+                token_hmac: None,
+                consumed: AtomicBool::new(false),
+            }))),
+        }
+    }
+
+    pub fn finish_preflight(
+        &self,
+        preflight: &Preflight,
+        lease: &AdmissionLease,
+        arguments: &[u8],
+        scope_key: &str,
+        context: &InvocationContext,
+        remaining: Duration,
+    ) -> Result<BeginOutcome, RuntimeError> {
+        if preflight.runtime_id != self.runtime_id
+            || preflight.token_hmac.is_some()
+            || lease.inner.runtime_id != self.runtime_id
+            || preflight.invocation_id != lease.inner.invocation_id
+            || preflight.tool_id != lease.inner.tool_id
+            || &preflight.context != context
+            || !self
+                .approval_signer
+                .same_binding(&preflight.arguments_hmac, &self.hmac(arguments)?)
+                .map_err(|_| RuntimeError::Unavailable)?
+            || !self
+                .approval_signer
+                .same_binding(&preflight.scope_hmac, &self.hmac(scope_key.as_bytes())?)
+                .map_err(|_| RuntimeError::Unavailable)?
+        {
+            return Err(RuntimeError::InvalidPermit);
+        }
+        if preflight.consumed.swap(true, Ordering::AcqRel) {
+            return Err(RuntimeError::InvalidPermit);
+        }
+        if remaining.is_zero() {
+            return self
+                .pre_dispatch_result(
+                    preflight.invocation_id.clone(),
+                    &preflight.tool_id,
                     context,
-                    scope_hmac,
-                    arguments_hmac,
+                    preflight.arguments_hmac.clone(),
+                    ExecutionState::FailedPreDispatch,
+                    "DEADLINE_EXCEEDED",
                     None,
                 )
-                .map(BeginOutcome::Permit),
+                .map(|result| BeginOutcome::Result(Box::new(result)));
         }
+        let deadline = Instant::now()
+            .checked_add(remaining)
+            .ok_or(RuntimeError::InvalidInvocation)?;
+        let current = self.preflight_with_id(
+            preflight.invocation_id.clone(),
+            &preflight.tool_id,
+            arguments,
+            scope_key,
+            context,
+        )?;
+        match current {
+            PreflightOutcome::Ready(_) => {}
+            PreflightOutcome::Result(result) => return Ok(BeginOutcome::Result(result)),
+        }
+        if Instant::now() >= deadline {
+            return self
+                .pre_dispatch_result(
+                    preflight.invocation_id.clone(),
+                    &preflight.tool_id,
+                    context,
+                    self.hmac(arguments)?,
+                    ExecutionState::FailedPreDispatch,
+                    "DEADLINE_EXCEEDED",
+                    None,
+                )
+                .map(|result| BeginOutcome::Result(Box::new(result)));
+        }
+        if lease.inner.used.swap(true, Ordering::AcqRel) {
+            return Err(RuntimeError::InvalidPermit);
+        }
+        let tool = self
+            .registry()?
+            .get(&preflight.tool_id)
+            .cloned()
+            .ok_or(RuntimeError::Denied)?;
+        let permit = self.dispatch(
+            preflight.invocation_id.clone(),
+            &preflight.tool_id,
+            &tool,
+            context,
+            preflight.scope_hmac.clone(),
+            preflight.arguments_hmac.clone(),
+            None,
+            lease,
+        )?;
+        Ok(BeginOutcome::Permit(permit))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -497,6 +894,7 @@ impl Runtime {
         scope_hmac: Vec<u8>,
         arguments_hmac: Vec<u8>,
         nonce: Option<&str>,
+        lease: &AdmissionLease,
     ) -> Result<DispatchPermit, RuntimeError> {
         let record = DispatchRecord {
             invocation_id: &invocation_id,
@@ -533,6 +931,7 @@ impl Runtime {
                 == FailureSemantics::Unknown,
             consumed: AtomicBool::new(false),
             finalized: AtomicBool::new(false),
+            _lease: lease.clone(),
         })
     }
 
@@ -571,6 +970,8 @@ impl Runtime {
             state,
             retry_decision: Some(retry),
             reason_code: Some(reason),
+            output_withheld: false,
+            withheld_reason: None,
             unknown: false,
             arguments_hmac,
             hmac_key_id: self.key_id.clone(),
@@ -585,6 +986,8 @@ impl Runtime {
             unresolved_record_id: None,
             reason_code: Some(reason),
             approval_request,
+            output_withheld: false,
+            withheld_reason: None,
         })
     }
 
@@ -644,6 +1047,184 @@ impl Runtime {
         scope_key: &str,
         context: &InvocationContext,
     ) -> Result<BeginOutcome, RuntimeError> {
+        match self.preflight_resume(invocation_id, token, arguments, scope_key, context)? {
+            PreflightOutcome::Ready(preflight) => {
+                let lease = self.acquire_lease(preflight.invocation_id(), preflight.tool_id())?;
+                self.finish_resume(
+                    &preflight,
+                    &lease,
+                    token,
+                    arguments,
+                    scope_key,
+                    context,
+                    Duration::from_secs(30),
+                )
+            }
+            PreflightOutcome::Result(result) => Ok(BeginOutcome::Result(result)),
+        }
+    }
+
+    pub fn preflight_resume(
+        &self,
+        invocation_id: &InvocationId,
+        token: &str,
+        arguments: &[u8],
+        scope_key: &str,
+        context: &InvocationContext,
+    ) -> Result<PreflightOutcome, RuntimeError> {
+        match self.check_resume(invocation_id, token, arguments, scope_key, context)? {
+            ResumeCheckOutcome::Ready(checked) => {
+                Ok(PreflightOutcome::Ready(Box::new(Preflight {
+                    runtime_id: self.runtime_id,
+                    invocation_id: invocation_id.clone(),
+                    tool_id: checked.pending.request.tool_id,
+                    arguments_hmac: checked.arguments_hmac,
+                    scope_hmac: checked.scope_hmac,
+                    context: context.clone(),
+                    token_hmac: Some(self.hmac(token.as_bytes())?),
+                    consumed: AtomicBool::new(false),
+                })))
+            }
+            ResumeCheckOutcome::Result(result) => Ok(PreflightOutcome::Result(result)),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn finish_resume(
+        &self,
+        preflight: &Preflight,
+        lease: &AdmissionLease,
+        token: &str,
+        arguments: &[u8],
+        scope_key: &str,
+        context: &InvocationContext,
+        remaining: Duration,
+    ) -> Result<BeginOutcome, RuntimeError> {
+        let token_hmac = self.hmac(token.as_bytes())?;
+        if preflight.runtime_id != self.runtime_id
+            || lease.inner.runtime_id != self.runtime_id
+            || preflight.invocation_id != lease.inner.invocation_id
+            || preflight.tool_id != lease.inner.tool_id
+            || &preflight.context != context
+            || !preflight.token_hmac.as_ref().is_some_and(|expected| {
+                self.approval_signer
+                    .same_binding(expected, &token_hmac)
+                    .unwrap_or(false)
+            })
+            || !self
+                .approval_signer
+                .same_binding(&preflight.arguments_hmac, &self.hmac(arguments)?)
+                .map_err(|_| RuntimeError::Unavailable)?
+            || !self
+                .approval_signer
+                .same_binding(&preflight.scope_hmac, &self.hmac(scope_key.as_bytes())?)
+                .map_err(|_| RuntimeError::Unavailable)?
+        {
+            return Err(RuntimeError::InvalidPermit);
+        }
+        if preflight.consumed.swap(true, Ordering::AcqRel) {
+            return Err(RuntimeError::InvalidPermit);
+        }
+        if remaining.is_zero() {
+            self.pending_approvals
+                .lock()
+                .map_err(|_| RuntimeError::Unavailable)?
+                .remove(&preflight.invocation_id);
+            return self
+                .pre_dispatch_result(
+                    preflight.invocation_id.clone(),
+                    &preflight.tool_id,
+                    context,
+                    preflight.arguments_hmac.clone(),
+                    ExecutionState::FailedPreDispatch,
+                    "DEADLINE_EXCEEDED",
+                    None,
+                )
+                .map(|result| BeginOutcome::Result(Box::new(result)));
+        }
+        let deadline = Instant::now()
+            .checked_add(remaining)
+            .ok_or(RuntimeError::InvalidInvocation)?;
+        let checked = match self.check_resume(
+            &preflight.invocation_id,
+            token,
+            arguments,
+            scope_key,
+            context,
+        )? {
+            ResumeCheckOutcome::Ready(checked) => checked,
+            ResumeCheckOutcome::Result(result) => return Ok(BeginOutcome::Result(result)),
+        };
+        if Instant::now() >= deadline {
+            self.pending_approvals
+                .lock()
+                .map_err(|_| RuntimeError::Unavailable)?
+                .remove(&preflight.invocation_id);
+            return self
+                .pre_dispatch_result(
+                    preflight.invocation_id.clone(),
+                    &preflight.tool_id,
+                    context,
+                    preflight.arguments_hmac.clone(),
+                    ExecutionState::FailedPreDispatch,
+                    "DEADLINE_EXCEEDED",
+                    None,
+                )
+                .map(|result| BeginOutcome::Result(Box::new(result)));
+        }
+        if lease.inner.used.swap(true, Ordering::AcqRel) {
+            return Err(RuntimeError::InvalidPermit);
+        }
+        if self
+            .pending_approvals
+            .lock()
+            .map_err(|_| RuntimeError::Unavailable)?
+            .remove(&preflight.invocation_id)
+            .is_none()
+        {
+            return match self.invalid_approval(
+                &checked.pending.request,
+                context,
+                checked.arguments_hmac,
+            )? {
+                ResumeCheckOutcome::Result(result) => Ok(BeginOutcome::Result(result)),
+                ResumeCheckOutcome::Ready(_) => Err(RuntimeError::Unavailable),
+            };
+        }
+        match self.dispatch(
+            preflight.invocation_id.clone(),
+            &preflight.tool_id,
+            &checked.tool,
+            context,
+            checked.scope_hmac,
+            checked.arguments_hmac,
+            Some(&checked.pending.nonce),
+            lease,
+        ) {
+            Ok(permit) => Ok(BeginOutcome::Permit(permit)),
+            Err(RuntimeError::UnresolvedPriorAction) => self
+                .pre_dispatch_result(
+                    preflight.invocation_id.clone(),
+                    &preflight.tool_id,
+                    context,
+                    self.hmac(arguments)?,
+                    ExecutionState::Denied,
+                    "UNRESOLVED_PRIOR_ACTION",
+                    None,
+                )
+                .map(|result| BeginOutcome::Result(Box::new(result))),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn check_resume(
+        &self,
+        invocation_id: &InvocationId,
+        token: &str,
+        arguments: &[u8],
+        scope_key: &str,
+        context: &InvocationContext,
+    ) -> Result<ResumeCheckOutcome, RuntimeError> {
         validate_policy_metadata(context)?;
         let arguments_hmac = self.hmac(arguments)?;
         let pending = self
@@ -663,7 +1244,7 @@ impl Runtime {
                     "INVALID_APPROVAL",
                     None,
                 )
-                .map(|result| BeginOutcome::Result(Box::new(result)));
+                .map(|result| ResumeCheckOutcome::Result(Box::new(result)));
         };
         let request = &pending.request;
         if !self
@@ -703,14 +1284,14 @@ impl Runtime {
                     "APPROVAL_EXPIRED",
                     None,
                 )
-                .map(|result| BeginOutcome::Result(Box::new(result)));
+                .map(|result| ResumeCheckOutcome::Result(Box::new(result)));
         }
         let parsed = match self.validate_for_tool(&request.tool_id, arguments) {
             Ok(parsed) => parsed,
             Err(RuntimeError::InvalidInvocation) => {
                 return self
                     .reject_invalid(&request.tool_id, Some(arguments), context)
-                    .map(|result| BeginOutcome::Result(Box::new(result)));
+                    .map(|result| ResumeCheckOutcome::Result(Box::new(result)));
             }
             Err(error) => return Err(error),
         };
@@ -828,40 +1409,14 @@ impl Runtime {
                     "DENIED",
                     None,
                 )
-                .map(|result| BeginOutcome::Result(Box::new(result)));
+                .map(|result| ResumeCheckOutcome::Result(Box::new(result)));
         }
-        if self
-            .pending_approvals
-            .lock()
-            .map_err(|_| RuntimeError::Unavailable)?
-            .remove(invocation_id)
-            .is_none()
-        {
-            return self.invalid_approval(request, context, arguments_hmac);
-        }
-        match self.dispatch(
-            invocation_id.clone(),
-            &request.tool_id,
-            &tool,
-            context,
-            scope_hmac,
+        Ok(ResumeCheckOutcome::Ready(Box::new(ResumeReady {
+            pending,
+            tool,
             arguments_hmac,
-            Some(&pending.nonce),
-        ) {
-            Ok(permit) => Ok(BeginOutcome::Permit(permit)),
-            Err(RuntimeError::UnresolvedPriorAction) => self
-                .pre_dispatch_result(
-                    invocation_id.clone(),
-                    &request.tool_id,
-                    context,
-                    self.hmac(arguments)?,
-                    ExecutionState::Denied,
-                    "UNRESOLVED_PRIOR_ACTION",
-                    None,
-                )
-                .map(|result| BeginOutcome::Result(Box::new(result))),
-            Err(error) => Err(error),
-        }
+            scope_hmac,
+        })))
     }
 
     fn invalid_approval(
@@ -869,7 +1424,7 @@ impl Runtime {
         request: &ApprovalRequest,
         context: &InvocationContext,
         arguments_hmac: Vec<u8>,
-    ) -> Result<BeginOutcome, RuntimeError> {
+    ) -> Result<ResumeCheckOutcome, RuntimeError> {
         self.pre_dispatch_result(
             request.invocation_id.clone(),
             &request.tool_id,
@@ -879,7 +1434,7 @@ impl Runtime {
             "INVALID_APPROVAL",
             None,
         )
-        .map(|result| BeginOutcome::Result(Box::new(result)))
+        .map(|result| ResumeCheckOutcome::Result(Box::new(result)))
     }
 
     /// Classify a caught panic using durable evidence; uncertainty fails closed.
@@ -911,8 +1466,20 @@ impl Runtime {
         permit: &DispatchPermit,
         state: ExecutionState,
     ) -> Result<ExecutionResult, RuntimeError> {
+        self.finalize_with_output(permit, state, None)
+    }
+
+    pub fn finalize_with_output(
+        &self,
+        permit: &DispatchPermit,
+        state: ExecutionState,
+        withholding: Option<OutputWithholding>,
+    ) -> Result<ExecutionResult, RuntimeError> {
         if permit.runtime_id != self.runtime_id || !permit.consumed.load(Ordering::Acquire) {
             return Err(RuntimeError::InvalidPermit);
+        }
+        if withholding.is_some() && state != ExecutionState::Succeeded {
+            return Err(RuntimeError::InvalidInvocation);
         }
         ExecutionState::Dispatching
             .transition(state)
@@ -946,6 +1513,8 @@ impl Runtime {
                 unresolved_record_id: None,
                 reason_code: None,
                 approval_request: None,
+                output_withheld: false,
+                withheld_reason: None,
             });
         }
         let unresolved_record_id = if needs_guard {
@@ -959,15 +1528,20 @@ impl Runtime {
         } else {
             None
         };
+        let mut audit_event = permit.audit_event(state, Some(retry));
+        audit_event.output_withheld = withholding.is_some();
+        audit_event.withheld_reason = withholding.map(OutputWithholding::as_code);
         Ok(ExecutionResult {
             invocation_id: permit.invocation_id.clone(),
             state,
             retry_decision: retry,
             unknown,
-            audit_event: permit.audit_event(state, Some(retry)),
+            audit_event,
             unresolved_record_id,
             reason_code: None,
             approval_request: None,
+            output_withheld: withholding.is_some(),
+            withheld_reason: withholding.map(OutputWithholding::as_code),
         })
     }
 
@@ -1474,5 +2048,330 @@ mod tests {
                 )
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn preflight_has_no_dispatch_and_requires_matching_lease() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("journal.sqlite");
+        let runtime = open_runtime(&path);
+        let tool = ToolId("refund".to_owned());
+        let alice = context("alice", "t1");
+        let ready = match runtime
+            .preflight(&tool, br#"{"amount":1}"#, "invoice-1", &alice)
+            .unwrap()
+        {
+            PreflightOutcome::Ready(value) => value,
+            PreflightOutcome::Result(_) => panic!("allowed call expected"),
+        };
+        let connection = Connection::open(&path).unwrap();
+        let count: i64 = connection
+            .query_row("SELECT COUNT(*) FROM invocations", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(count, 0);
+        let wrong = runtime
+            .acquire_lease(&InvocationId("other".to_owned()), &tool)
+            .unwrap();
+        assert!(matches!(
+            runtime.finish_preflight(
+                &ready,
+                &wrong,
+                br#"{"amount":1}"#,
+                "invoice-1",
+                &alice,
+                Duration::from_secs(1)
+            ),
+            Err(RuntimeError::InvalidPermit)
+        ));
+        drop(wrong);
+        let lease = runtime.acquire_lease(ready.invocation_id(), &tool).unwrap();
+        let outcome = runtime
+            .finish_preflight(
+                &ready,
+                &lease,
+                br#"{"amount":1}"#,
+                "invoice-1",
+                &alice,
+                Duration::from_secs(1),
+            )
+            .unwrap();
+        let permit = match outcome {
+            BeginOutcome::Permit(value) => value,
+            BeginOutcome::Result(_) => panic!("permit expected"),
+        };
+        assert!(matches!(
+            runtime.finish_preflight(
+                &ready,
+                &lease,
+                br#"{"amount":1}"#,
+                "invoice-1",
+                &alice,
+                Duration::from_secs(1)
+            ),
+            Err(RuntimeError::InvalidPermit)
+        ));
+        runtime.consume_permit(&permit).unwrap();
+        assert_eq!(
+            runtime
+                .finalize(&permit, ExecutionState::Succeeded)
+                .unwrap()
+                .state,
+            ExecutionState::Succeeded
+        );
+    }
+
+    #[test]
+    fn admission_counts_and_releases_actual_lifetimes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("journal.sqlite");
+        let mut runtime = open_runtime(&path);
+        runtime.set_admission_limits(2, 1).unwrap();
+        let tool = ToolId("refund".to_owned());
+        let first = runtime
+            .acquire_lease(&InvocationId("one".to_owned()), &tool)
+            .unwrap();
+        let held = first.clone();
+        assert!(matches!(
+            runtime.acquire_lease(&InvocationId("two".to_owned()), &tool),
+            Err(RuntimeError::Overloaded)
+        ));
+        drop(first);
+        assert!(matches!(
+            runtime.acquire_lease(&InvocationId("two".to_owned()), &tool),
+            Err(RuntimeError::Overloaded)
+        ));
+        drop(held);
+        assert!(
+            runtime
+                .acquire_lease(&InvocationId("two".to_owned()), &tool)
+                .is_ok()
+        );
+    }
+
+    #[derive(Debug)]
+    struct MutablePolicy(Arc<AtomicBool>);
+
+    impl crate::policy::PolicyEvaluator for MutablePolicy {
+        fn evaluate(
+            &self,
+            _: &InvocationContext,
+            _: &crate::contract::ToolContract,
+            _: &serde_json::Value,
+        ) -> PolicyDecision {
+            if self.0.load(Ordering::Acquire) {
+                PolicyDecision::Allow
+            } else {
+                PolicyDecision::Deny
+            }
+        }
+    }
+
+    #[test]
+    fn final_recheck_denies_changed_policy_without_journaling() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("journal.sqlite");
+        let runtime = open_runtime(&path);
+        let allowed = Arc::new(AtomicBool::new(true));
+        runtime.register(ToolRegistration {
+            contract: crate::contract::ToolContract::from_json(br#"{"id":"dynamic","name":"Dynamic","source_type":"PYTHON_CALLABLE","source_id":"dynamic","contract_version":"1","owner":"host","input_schema":true}"#).unwrap(),
+            allowed_principals: HashSet::from(["alice".to_owned()]),
+            policy_version: "dynamic-v1".to_owned(),
+            policy_evaluator: Some(Arc::new(MutablePolicy(Arc::clone(&allowed)))),
+            allowed_approvers: Default::default(),
+        }).unwrap();
+        let tool = ToolId("dynamic".to_owned());
+        let alice = context("alice", "t1");
+        let ready = match runtime.preflight(&tool, b"{}", "scope", &alice).unwrap() {
+            PreflightOutcome::Ready(value) => value,
+            PreflightOutcome::Result(_) => panic!("allowed preflight expected"),
+        };
+        let lease = runtime.acquire_lease(ready.invocation_id(), &tool).unwrap();
+        allowed.store(false, Ordering::Release);
+        let result = runtime
+            .finish_preflight(
+                &ready,
+                &lease,
+                b"{}",
+                "scope",
+                &alice,
+                Duration::from_secs(1),
+            )
+            .unwrap();
+        assert!(
+            matches!(result, BeginOutcome::Result(value) if value.state == ExecutionState::Denied)
+        );
+        let count: i64 = Connection::open(path)
+            .unwrap()
+            .query_row("SELECT COUNT(*) FROM invocations", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(count, 0);
+    }
+
+    #[test]
+    fn elapsed_deadline_prevents_dispatch_after_admission() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("journal.sqlite");
+        let runtime = open_runtime(&path);
+        let tool = ToolId("refund".to_owned());
+        let alice = context("alice", "t1");
+        let ready = match runtime.preflight(&tool, b"{}", "scope", &alice).unwrap() {
+            PreflightOutcome::Ready(value) => value,
+            PreflightOutcome::Result(_) => panic!("allowed preflight expected"),
+        };
+        let lease = runtime.acquire_lease(ready.invocation_id(), &tool).unwrap();
+        let result = runtime
+            .finish_preflight(&ready, &lease, b"{}", "scope", &alice, Duration::ZERO)
+            .unwrap();
+        assert!(
+            matches!(result, BeginOutcome::Result(value) if value.state == ExecutionState::FailedPreDispatch)
+        );
+        let count: i64 = Connection::open(path)
+            .unwrap()
+            .query_row("SELECT COUNT(*) FROM invocations", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(count, 0);
+    }
+
+    #[test]
+    fn final_journal_lock_fails_closed_after_preflight() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("journal.sqlite");
+        let runtime = open_runtime(&path);
+        let tool = ToolId("refund".to_owned());
+        let alice = context("alice", "t1");
+        let ready = match runtime.preflight(&tool, b"{}", "scope", &alice).unwrap() {
+            PreflightOutcome::Ready(value) => value,
+            PreflightOutcome::Result(_) => panic!("allowed preflight expected"),
+        };
+        let lease = runtime.acquire_lease(ready.invocation_id(), &tool).unwrap();
+        let locker = Connection::open(&path).unwrap();
+        locker.execute_batch("BEGIN IMMEDIATE").unwrap();
+        assert!(matches!(
+            runtime.finish_preflight(
+                &ready,
+                &lease,
+                b"{}",
+                "scope",
+                &alice,
+                Duration::from_secs(1)
+            ),
+            Err(RuntimeError::JournalBeforeDispatch)
+        ));
+        locker.execute_batch("ROLLBACK").unwrap();
+        let count: i64 = locker
+            .query_row("SELECT COUNT(*) FROM invocations", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(count, 0);
+    }
+
+    #[test]
+    fn final_journal_full_and_read_only_fail_closed() {
+        for mode in ["full", "read_only"] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("journal.sqlite");
+            let runtime = open_runtime(&path);
+            let tool = ToolId("refund".to_owned());
+            let alice = context("alice", "t1");
+            let ready = match runtime.preflight(&tool, b"{}", "scope", &alice).unwrap() {
+                PreflightOutcome::Ready(value) => value,
+                PreflightOutcome::Result(_) => panic!("allowed preflight expected"),
+            };
+            let lease = runtime.acquire_lease(ready.invocation_id(), &tool).unwrap();
+            match mode {
+                "full" => runtime.journal.inject_full_next_write(),
+                "read_only" => runtime.journal.set_query_only().unwrap(),
+                _ => panic!("unknown test mode"),
+            }
+            assert!(matches!(
+                runtime.finish_preflight(
+                    &ready,
+                    &lease,
+                    b"{}",
+                    "scope",
+                    &alice,
+                    Duration::from_secs(1)
+                ),
+                Err(RuntimeError::JournalBeforeDispatch)
+            ));
+            let count: i64 = Connection::open(path)
+                .unwrap()
+                .query_row("SELECT COUNT(*) FROM invocations", [], |row| row.get(0))
+                .unwrap();
+            assert_eq!(count, 0);
+        }
+    }
+
+    #[test]
+    fn stopped_preflight_is_terminal_without_a_dispatch_row() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("journal.sqlite");
+        let runtime = open_runtime(&path);
+        let tool = ToolId("refund".to_owned());
+        let alice = context("alice", "t1");
+        let ready = match runtime
+            .preflight(&tool, br#"{"amount":1}"#, "invoice-1", &alice)
+            .unwrap()
+        {
+            PreflightOutcome::Ready(value) => value,
+            PreflightOutcome::Result(_) => panic!("ready expected"),
+        };
+        let result = runtime
+            .stop_pre_dispatch(
+                Some(&ready),
+                &tool,
+                None,
+                &alice,
+                PreDispatchStop::Cancelled,
+            )
+            .unwrap();
+        assert_eq!(result.state, ExecutionState::CancelledPreDispatch);
+        assert!(!result.unknown);
+        let lease = runtime.acquire_lease(ready.invocation_id(), &tool).unwrap();
+        assert!(matches!(
+            runtime.finish_preflight(
+                &ready,
+                &lease,
+                br#"{"amount":1}"#,
+                "invoice-1",
+                &alice,
+                Duration::from_secs(1)
+            ),
+            Err(RuntimeError::InvalidPermit)
+        ));
+        let count: i64 = Connection::open(path)
+            .unwrap()
+            .query_row("SELECT COUNT(*) FROM invocations", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(count, 0);
+    }
+
+    #[test]
+    fn withholding_does_not_change_confirmed_outcome() {
+        let dir = tempfile::tempdir().unwrap();
+        let runtime = open_runtime(&dir.path().join("journal.sqlite"));
+        let tool = ToolId("refund".to_owned());
+        let permit = runtime
+            .begin(
+                &tool,
+                br#"{"amount":1}"#,
+                "invoice-1",
+                &context("alice", "t1"),
+            )
+            .unwrap();
+        runtime.consume_permit(&permit).unwrap();
+        let result = runtime
+            .finalize_with_output(
+                &permit,
+                ExecutionState::Succeeded,
+                Some(OutputWithholding::TooLarge),
+            )
+            .unwrap();
+        assert_eq!(result.state, ExecutionState::Succeeded);
+        assert!(!result.unknown);
+        assert!(result.output_withheld);
+        assert_eq!(result.withheld_reason, Some("OUTPUT_TOO_LARGE"));
+        assert!(result.audit_event.output_withheld);
+        assert_eq!(result.audit_event.withheld_reason, Some("OUTPUT_TOO_LARGE"));
+        assert_eq!(result.unresolved_record_id, None);
     }
 }

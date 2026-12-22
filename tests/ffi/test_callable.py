@@ -161,7 +161,7 @@ def test_callable_adapter_refuses_missing_permit() -> None:
     assert calls == 0
 
 
-def test_cancellation_after_dispatch_is_unknown(tmp_path: Path) -> None:
+def test_cancellation_after_dispatch_is_marked_cancelled_and_unknown(tmp_path: Path) -> None:
     runtime = make_runtime(tmp_path)
     entered = Event()
     release = Event()
@@ -181,7 +181,7 @@ def test_cancellation_after_dispatch_is_unknown(tmp_path: Path) -> None:
         task.cancel()
         result = await task
         assert result.unknown is True
-        assert result.state == "UNKNOWN_AFTER_DISPATCH"
+        assert result.state == "CANCELLED_AFTER_DISPATCH"
         assert result.retry_decision == "DENY_RETRY"
         release.set()
 

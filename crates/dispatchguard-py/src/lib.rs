@@ -11,7 +11,8 @@ use dispatchguard_core::policy::{
     BUILTIN_POLICY_VERSION, InvocationContext, PolicyDecision, PolicyEvaluator, ToolRegistration,
 };
 use dispatchguard_core::runtime::{
-    BeginOutcome, DispatchPermit, ExecutionResult, Runtime, RuntimeError,
+    AdmissionLease, BeginOutcome, DispatchPermit, ExecutionResult, OutputWithholding,
+    PreDispatchStop, Preflight, PreflightOutcome, Runtime, RuntimeError,
 };
 use dispatchguard_core::state::{ExecutionState, ResolutionOutcome, TenantId, ToolId};
 use dispatchguard_core::strict_json::{parse_bounded_json, parse_strict_json};
@@ -253,6 +254,9 @@ fn map_error(py: Python<'_>, error: RuntimeError) -> PyErr {
             "PANIC_CONTAINED",
             "native panic contained before dispatch",
         ),
+        RuntimeError::Overloaded => {
+            coded_error::<DispatchDeniedError>(py, "OVERLOADED", "callable admission overloaded")
+        }
     }
 }
 
@@ -283,6 +287,24 @@ fn parse_state(value: &str) -> Option<ExecutionState> {
     }
 }
 
+fn parse_stop(value: &str) -> Option<PreDispatchStop> {
+    match value {
+        "DEADLINE_EXCEEDED" => Some(PreDispatchStop::Deadline),
+        "CANCELLED_PRE_DISPATCH" => Some(PreDispatchStop::Cancelled),
+        "OVERLOADED" => Some(PreDispatchStop::Overloaded),
+        _ => None,
+    }
+}
+
+fn parse_withholding(value: &str) -> Option<OutputWithholding> {
+    match value {
+        "OUTPUT_TOO_LARGE" => Some(OutputWithholding::TooLarge),
+        "OUTPUT_NOT_JSON" => Some(OutputWithholding::NotJson),
+        "OUTPUT_NORMALIZATION_TIMEOUT" => Some(OutputWithholding::NormalizationTimeout),
+        _ => None,
+    }
+}
+
 fn parse_resolution(value: &str) -> Option<ResolutionOutcome> {
     match value {
         "APPLIED" => Some(ResolutionOutcome::Applied),
@@ -295,6 +317,29 @@ fn parse_resolution(value: &str) -> Option<ResolutionOutcome> {
 #[pyclass(name = "NativePermit", module = "dispatchguard._native")]
 struct NativePermit {
     inner: Arc<DispatchPermit>,
+}
+
+#[pyclass(name = "NativePreflight", module = "dispatchguard._native")]
+struct NativePreflight {
+    inner: Arc<Preflight>,
+}
+
+#[pymethods]
+impl NativePreflight {
+    #[getter]
+    fn invocation_id(&self) -> String {
+        self.inner.invocation_id().0.clone()
+    }
+
+    #[getter]
+    fn tool_id(&self) -> String {
+        self.inner.tool_id().0.clone()
+    }
+}
+
+#[pyclass(name = "NativeLease", module = "dispatchguard._native")]
+struct NativeLease {
+    inner: AdmissionLease,
 }
 
 #[pymethods]
@@ -350,6 +395,16 @@ impl NativeResult {
     }
 
     #[getter]
+    fn output_withheld(&self) -> bool {
+        self.inner.output_withheld
+    }
+
+    #[getter]
+    fn withheld_reason(&self) -> Option<&'static str> {
+        self.inner.withheld_reason
+    }
+
+    #[getter]
     fn approval_request<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyDict>>> {
         let Some(request) = &self.inner.approval_request else {
             return Ok(None);
@@ -401,6 +456,8 @@ fn audit_dict<'py>(py: Python<'py>, event: &AuditEvent) -> PyResult<Bound<'py, P
         event.retry_decision.map(|decision| decision.as_db_str()),
     )?;
     value.set_item("reason_code", event.reason_code)?;
+    value.set_item("output_withheld", event.output_withheld)?;
+    value.set_item("withheld_reason", event.withheld_reason)?;
     Ok(value)
 }
 
@@ -428,6 +485,21 @@ fn outcome_to_py(py: Python<'_>, outcome: BeginOutcome) -> PyResult<Py<PyAny>> {
     }
 }
 
+fn preflight_to_py(py: Python<'_>, outcome: PreflightOutcome) -> PyResult<Py<PyAny>> {
+    match outcome {
+        PreflightOutcome::Ready(preflight) => Py::new(
+            py,
+            NativePreflight {
+                inner: Arc::new(*preflight),
+            },
+        )
+        .map(Py::into_any),
+        PreflightOutcome::Result(result) => {
+            Py::new(py, NativeResult { inner: *result }).map(Py::into_any)
+        }
+    }
+}
+
 #[pyclass(name = "NativeRuntime", module = "dispatchguard._native")]
 struct NativeRuntime {
     inner: Arc<Runtime>,
@@ -437,7 +509,8 @@ struct NativeRuntime {
 #[pymethods]
 impl NativeRuntime {
     #[new]
-    #[pyo3(signature = (journal_path, key_id, key_path, allowed_resolvers, approval_ttl_secs=300))]
+    #[pyo3(signature = (journal_path, key_id, key_path, allowed_resolvers, approval_ttl_secs=300, global_active_limit=16, per_tool_active_limit=4))]
+    #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
         journal_path: String,
@@ -445,6 +518,8 @@ impl NativeRuntime {
         key_path: String,
         allowed_resolvers: Vec<String>,
         approval_ttl_secs: u64,
+        global_active_limit: usize,
+        per_tool_active_limit: usize,
     ) -> PyResult<Self> {
         let path = PathBuf::from(journal_path);
         let key_path = PathBuf::from(key_path);
@@ -453,6 +528,7 @@ impl NativeRuntime {
             let mut runtime =
                 Runtime::open_from_key_file(&path, key_id, &key_path, allowed_resolvers)?;
             runtime.set_approval_ttl_secs(approval_ttl_secs)?;
+            runtime.set_admission_limits(global_active_limit, per_tool_active_limit)?;
             Ok(runtime)
         })?;
         Ok(Self {
@@ -530,6 +606,84 @@ impl NativeRuntime {
             parse_strict_json(&arguments)
                 .map(|_| ())
                 .map_err(|_| RuntimeError::InvalidInvocation)
+        })
+    }
+
+    fn contract_limits(
+        &self,
+        py: Python<'_>,
+        tool_id: String,
+    ) -> PyResult<(Option<u64>, Option<u64>)> {
+        let runtime = Arc::clone(&self.inner);
+        catch_before(py, move || runtime.contract_limits(&ToolId(tool_id)))
+    }
+
+    fn admit(&self, py: Python<'_>, preflight: &NativePreflight) -> PyResult<Option<NativeLease>> {
+        let runtime = Arc::clone(&self.inner);
+        let preflight = Arc::clone(&preflight.inner);
+        match catch_before(py, move || {
+            runtime.acquire_lease(preflight.invocation_id(), preflight.tool_id())
+        }) {
+            Ok(lease) => Ok(Some(NativeLease { inner: lease })),
+            Err(error)
+                if error
+                    .value(py)
+                    .getattr("code")
+                    .ok()
+                    .and_then(|code| code.extract::<String>().ok())
+                    .as_deref()
+                    == Some("OVERLOADED") =>
+            {
+                Ok(None)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    fn stop_preflight(
+        &self,
+        py: Python<'_>,
+        preflight: &NativePreflight,
+        reason: &str,
+    ) -> PyResult<NativeResult> {
+        let stop =
+            parse_stop(reason).ok_or_else(|| map_error(py, RuntimeError::InvalidInvocation))?;
+        let runtime = Arc::clone(&self.inner);
+        let preflight = Arc::clone(&preflight.inner);
+        catch_before(py, move || {
+            runtime
+                .stop_preflight(&preflight, stop)
+                .map(|inner| NativeResult { inner })
+        })
+    }
+
+    fn stop_early(
+        &self,
+        py: Python<'_>,
+        tool_id: String,
+        principal_id: String,
+        agent_id: String,
+        tenant_id: String,
+        reason: &str,
+    ) -> PyResult<NativeResult> {
+        let stop =
+            parse_stop(reason).ok_or_else(|| map_error(py, RuntimeError::InvalidInvocation))?;
+        let runtime = Arc::clone(&self.inner);
+        catch_before(py, move || {
+            runtime
+                .stop_pre_dispatch(
+                    None,
+                    &ToolId(tool_id),
+                    None,
+                    &InvocationContext {
+                        principal_id,
+                        agent_id,
+                        tenant_id: TenantId(tenant_id),
+                        metadata: serde_json::Value::Null,
+                    },
+                    stop,
+                )
+                .map(|inner| NativeResult { inner })
         })
     }
 
@@ -679,6 +833,141 @@ impl NativeRuntime {
         outcome_to_py(py, decision)
     }
 
+    #[pyo3(signature = (tool_id, arguments, scope_key, principal_id, agent_id, tenant_id, metadata=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn preflight(
+        &self,
+        py: Python<'_>,
+        tool_id: String,
+        arguments: &Bound<'_, PyBytes>,
+        scope_key: String,
+        principal_id: String,
+        agent_id: String,
+        tenant_id: String,
+        metadata: Option<&Bound<'_, PyBytes>>,
+    ) -> PyResult<Py<PyAny>> {
+        let runtime = Arc::clone(&self.inner);
+        let arguments = arguments.as_bytes().to_vec();
+        let metadata = metadata.map_or_else(|| b"null".to_vec(), |value| value.as_bytes().to_vec());
+        let outcome = catch_before(py, move || {
+            let metadata = parse_bounded_json(&metadata, MAX_POLICY_METADATA_BYTES, 64)
+                .map_err(|_| RuntimeError::InvalidInvocation)?;
+            runtime.preflight(
+                &ToolId(tool_id),
+                &arguments,
+                &scope_key,
+                &InvocationContext {
+                    principal_id,
+                    agent_id,
+                    tenant_id: TenantId(tenant_id),
+                    metadata,
+                },
+            )
+        })?;
+        preflight_to_py(py, outcome)
+    }
+
+    #[pyo3(signature = (invocation_id, token, arguments, scope_key, principal_id, agent_id, tenant_id, metadata=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn preflight_resume(
+        &self,
+        py: Python<'_>,
+        invocation_id: String,
+        token: String,
+        arguments: &Bound<'_, PyBytes>,
+        scope_key: String,
+        principal_id: String,
+        agent_id: String,
+        tenant_id: String,
+        metadata: Option<&Bound<'_, PyBytes>>,
+    ) -> PyResult<Py<PyAny>> {
+        let runtime = Arc::clone(&self.inner);
+        let arguments = arguments.as_bytes().to_vec();
+        let metadata = metadata.map_or_else(|| b"null".to_vec(), |value| value.as_bytes().to_vec());
+        let outcome = catch_before(py, move || {
+            let metadata = parse_bounded_json(&metadata, MAX_POLICY_METADATA_BYTES, 64)
+                .map_err(|_| RuntimeError::InvalidInvocation)?;
+            runtime.preflight_resume(
+                &dispatchguard_core::state::InvocationId(invocation_id),
+                &token,
+                &arguments,
+                &scope_key,
+                &InvocationContext {
+                    principal_id,
+                    agent_id,
+                    tenant_id: TenantId(tenant_id),
+                    metadata,
+                },
+            )
+        })?;
+        preflight_to_py(py, outcome)
+    }
+
+    #[pyo3(signature = (preflight, lease, arguments, scope_key, principal_id, agent_id, tenant_id, remaining_ms, metadata=None, token=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn finish_preflight(
+        &self,
+        py: Python<'_>,
+        preflight: &NativePreflight,
+        lease: &NativeLease,
+        arguments: &Bound<'_, PyBytes>,
+        scope_key: String,
+        principal_id: String,
+        agent_id: String,
+        tenant_id: String,
+        remaining_ms: u64,
+        metadata: Option<&Bound<'_, PyBytes>>,
+        token: Option<String>,
+    ) -> PyResult<Py<PyAny>> {
+        let runtime = Arc::clone(&self.inner);
+        let preflight = Arc::clone(&preflight.inner);
+        let lease = lease.inner.clone();
+        let arguments = arguments.as_bytes().to_vec();
+        let metadata = metadata.map_or_else(|| b"null".to_vec(), |value| value.as_bytes().to_vec());
+        let panic_id = preflight.invocation_id().clone();
+        let outcome = py.detach(move || {
+            catch_unwind(AssertUnwindSafe(|| {
+                let metadata = parse_bounded_json(&metadata, MAX_POLICY_METADATA_BYTES, 64)
+                    .map_err(|_| RuntimeError::InvalidInvocation)?;
+                let context = InvocationContext {
+                    principal_id,
+                    agent_id,
+                    tenant_id: TenantId(tenant_id),
+                    metadata,
+                };
+                match token {
+                    Some(token) => runtime.finish_resume(
+                        &preflight,
+                        &lease,
+                        &token,
+                        &arguments,
+                        &scope_key,
+                        &context,
+                        Duration::from_millis(remaining_ms),
+                    ),
+                    None => runtime.finish_preflight(
+                        &preflight,
+                        &lease,
+                        &arguments,
+                        &scope_key,
+                        &context,
+                        Duration::from_millis(remaining_ms),
+                    ),
+                }
+            }))
+        });
+        let outcome = match outcome {
+            Ok(Ok(value)) => value,
+            Ok(Err(error)) => return Err(map_error(py, error)),
+            Err(_) => {
+                let runtime = Arc::clone(&self.inner);
+                let classification = py.detach(move || runtime.classify_begin_panic(&panic_id));
+                return Err(map_error(py, classification));
+            }
+        };
+        outcome_to_py(py, outcome)
+    }
+
     fn issue_approval(
         &self,
         py: Python<'_>,
@@ -760,18 +1049,27 @@ impl NativeRuntime {
         }
     }
 
+    #[pyo3(signature = (permit, state, withheld_reason=None))]
     fn finalize(
         &self,
         py: Python<'_>,
         permit: &NativePermit,
         state: &str,
+        withheld_reason: Option<&str>,
     ) -> PyResult<NativeResult> {
         let state =
             parse_state(state).ok_or_else(|| map_error(py, RuntimeError::InvalidInvocation))?;
+        let withholding = withheld_reason
+            .map(|reason| parse_withholding(reason).ok_or(RuntimeError::InvalidInvocation))
+            .transpose()
+            .map_err(|error| map_error(py, error))?;
         let runtime = Arc::clone(&self.inner);
         let permit = Arc::clone(&permit.inner);
-        match py.detach(move || catch_unwind(AssertUnwindSafe(|| runtime.finalize(&permit, state))))
-        {
+        match py.detach(move || {
+            catch_unwind(AssertUnwindSafe(|| {
+                runtime.finalize_with_output(&permit, state, withholding)
+            }))
+        }) {
             Ok(Ok(result)) => Ok(NativeResult { inner: result }),
             Ok(Err(error)) => Err(map_error(py, error)),
             Err(_) => Err(map_error(py, self.inner.classify_after_dispatch_panic())),
@@ -867,6 +1165,8 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("PanicContainedError", py.get_type::<PanicContainedError>())?;
     m.add_class::<NativeRuntime>()?;
     m.add_class::<NativePermit>()?;
+    m.add_class::<NativePreflight>()?;
+    m.add_class::<NativeLease>()?;
     m.add_class::<NativeResult>()?;
     Ok(())
 }

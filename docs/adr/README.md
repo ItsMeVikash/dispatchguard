@@ -14,3 +14,5 @@
 | [0010](0010-offline-bounded-json-schema-validation.md) | Offline bounded JSON Schema validation boundary | accepted | 2026-12-19 |
 | [0011](0011-bounded-python-policy-callback.md) | Bounded Python policy callback under core authorization | accepted | 2026-12-21 |
 | [0012](0012-single-use-approval-binding.md) | Versioned single-use approval binding and journal transaction | accepted | 2026-12-21 |
+| [0013](0013-two-phase-callable-admission-and-deadline.md) | Two-phase callable admission and deadline boundary | accepted | 2026-12-22 |
+| [0014](0014-bounded-callable-output-withholding.md) | Bounded callable output and certainty-preserving withholding | accepted | 2026-12-22 |

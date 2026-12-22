@@ -81,7 +81,7 @@ def test_bound_single_use_approval_and_replay(tmp_path: Path) -> None:
     replay = asyncio.run(runtime.resume(pending.invocation_id, token,
                                         {"value": 3}, context()))
     assert (replay.state, replay.reason_code) == ("DENIED", "INVALID_APPROVAL")
-    assert calls == [3] and len(seen) == 2
+    assert calls == [3] and len(seen) == 3
 
 
 def test_policy_denial_and_callback_error_are_redacted(tmp_path: Path) -> None:
