@@ -25,6 +25,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Test Rust workspace
         run: cargo test --workspace
+      - name: Verify journal kill/recovery smoke
+        run: cargo test -p dispatchguard-core --features fault-injection --test kill_recovery
       - name: Build wheel
         uses: PyO3/maturin-action@v1
         with:
@@ -32,18 +34,21 @@ jobs:
           args: --release --out dist
           target: ${{ matrix.target }}
           manylinux: auto
-      - name: Clean install and full Python suite
+      - name: Clean install and full Python suite with minimum and latest MCP SDK
         shell: bash
         run: |
-          python -m venv wheel-test
-          if [[ "$RUNNER_OS" == "Windows" ]]; then
-            test_python=wheel-test/Scripts/python
-          else
-            test_python=wheel-test/bin/python
-          fi
-          "$test_python" -m pip install pytest rfc8785==0.1.4
-          "$test_python" -m pip install dist/*.whl
-          "$test_python" -m pytest tests -q
+          for sdk in 2.0.0 2.4.0; do
+            test_env="wheel-test-${sdk}"
+            python -m venv "$test_env"
+            if [[ "$RUNNER_OS" == "Windows" ]]; then
+              test_python="$test_env/Scripts/python"
+            else
+              test_python="$test_env/bin/python"
+            fi
+            "$test_python" -m pip install pytest rfc8785==0.1.4 "mcp==${sdk}"
+            "$test_python" -m pip install dist/*.whl
+            "$test_python" -m pytest tests -q
+          done
       - name: Build test-only panic-injection wheel
         uses: PyO3/maturin-action@v1
         with:

@@ -40,7 +40,10 @@ and every invariant needs a test that fails if it breaks.
    byte. If that write fails, nothing is dispatched (fail closed) for effectful tools.
 3. **No ambiguous effectful replay.** After an unknown outcome (or a reported failure with
    `failure_semantics = UNKNOWN`) on an effectful tool, the default retry decision is `DENY_RETRY`, and an
-   `UnresolvedAction` record blocks the same `(tenant_id, tool_id, scope_key)` until `resolve()` is called.
+   `UnresolvedAction` record blocks new invocations for the same `(tenant_id, tool_id, scope_key)` until
+   `resolve()` is called. The only exception is a core-authorized retry of the same invocation with identical
+   canonical arguments and provider-enforced idempotency key inside its declared window; the guard continues
+   to block every new invocation.
 4. **`UNKNOWN` effect is effectful.** Unclassified tools are treated as effectful everywhere.
 5. **MCP `isError` is `FAILED_REPORTED`, never "definite no-effect".**
 6. **Authorization is checked immediately before dispatch**, inside the core, identically for every adapter.
@@ -64,14 +67,13 @@ and every invariant needs a test that fails if it breaks.
 Cargo.toml                    workspace (exactly two crates; do not add crates without asking)
 pyproject.toml                maturin build config
 crates/dispatchguard-core/    Rust core (forbid(unsafe_code))
-  src/ contract.rs schema.rs canonical.rs fingerprint.rs state.rs retry.rs guard.rs
-       policy.rs approval.rs audit.rs error.rs journal/{mod,sqlite,memory}.rs lib.rs
+  src/ contract.rs schema.rs canonical.rs fingerprint.rs state.rs strict_json.rs
+       runtime.rs policy.rs approval.rs audit.rs journal/{mod,sqlite}.rs lib.rs
 crates/dispatchguard-py/      PyO3 module `_native` (thin: conversion, GIL release, panic containment)
-python/dispatchguard/         Python package: runtime.py context.py executors.py adapters/ integrations/
+python/dispatchguard/         Python package: runtime.py contract.py _scheduling.py _output.py adapters/
 reference/                    pure-Python reference implementation (test vectors + baseline only; never shipped)
-tests/                        unit/ integration/ security/ fault_injection/ conformance/ ffi/ benchmarks/
-docs/                         PRD.md, threat-model.md, state-machine.md, adapters/
-examples/
+tests/                        security/ fault_injection/ conformance/ ffi/ benchmarks/
+docs/                         PRD.md, validation.md, readiness-assessment.md, ADRs, architecture/
 ```
 
 Keep the core small. Business semantics live in `dispatchguard-core`; the binding crate stays thin.
@@ -151,7 +153,7 @@ capabilities; an unexpected input-required result maps to `FAILED_REPORTED` with
 
 - Treat all tool metadata, descriptions, arguments, and outputs as **untrusted data**.
 - Never log or store raw credentials, auth headers, or full arguments/results by default. Use `arguments_hmac`.
-- Never add network access, shell execution, or stdio MCP server installation. These are out of scope for v1.
+- Network access is limited to host-configured, allowlisted HTTPS endpoints through the official MCP Python SDK for the MCP adapter. Loopback HTTP is permitted in tests only. Do not add shell execution or stdio MCP server installation; those are out of scope for v1.
 - Do not add telemetry that sends data anywhere.
 - When touching approval, guard, journal, canonicalization, or adapters, add or update tests in
   `tests/security/`.

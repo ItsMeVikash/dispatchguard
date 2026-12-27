@@ -31,6 +31,32 @@ def context(principal: str = "alice", tenant: str = "tenant") -> HostContext:
     return HostContext(principal, "agent", tenant, {"source": "trusted"})
 
 
+def test_host_intent_and_session_reach_policy_but_model_arguments_do_not(tmp_path: Path) -> None:
+    runtime = runtime_at(tmp_path)
+    observed: list[tuple[str | None, str | None]] = []
+    target_calls: list[int] = []
+
+    def policy(host: HostContext, _tool: ToolContract, _args: dict[str, object],
+               _metadata: object) -> str:
+        observed.append((host.intent_id, host.session_id))
+        return "ALLOW"
+
+    def target(value: int) -> int:
+        target_calls.append(value)
+        return value
+
+    runtime.register(contract(), target, allowed_principals={"alice"},
+                     policy=policy, policy_version="intent-v1")
+    trusted = HostContext("alice", "agent", "tenant", intent_id="intent-7",
+                          session_id="session-3")
+    result = asyncio.run(runtime.invoke("tool", {"value": 7}, trusted))
+    assert result.state == "SUCCEEDED"
+    assert observed == [("intent-7", "session-3"), ("intent-7", "session-3")]
+    invalid = asyncio.run(runtime.invoke("tool", {"value": 8, "intent_id": "attacker"}, trusted))
+    assert invalid.state == "REJECTED_INVALID"
+    assert target_calls == [7]
+
+
 def test_bound_single_use_approval_and_replay(tmp_path: Path) -> None:
     runtime = runtime_at(tmp_path)
     calls: list[int] = []

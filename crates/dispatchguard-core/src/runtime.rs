@@ -11,13 +11,19 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use crate::approval::{ApprovalClaims, ApprovalSigner};
-use crate::audit::AuditEvent;
+use crate::audit::{AuditCipher, AuditDelivery, AuditEvent, AuditHealth};
+use crate::contract::{IdempotencyGuarantee, IdempotencyMode, SourceType};
+use crate::drift::{DriftDiff, DriftPolicies, compare as compare_drift};
 use crate::fingerprint::ContractHashes;
-use crate::journal::sqlite::{DispatchRecord, JournalError, SqliteJournal};
+use crate::idempotency::IdempotencyBinding;
+use crate::journal::sqlite::{
+    ContractPin, DispatchRecord, JournalError, RetryableJournalState, SqliteJournal,
+};
 use crate::policy::{
     InvocationContext, PolicyDecision, RegisteredTool, RegistrationError, ToolRegistration,
     ToolRegistry, evaluate_policy,
 };
+use crate::retry::{McpEvidence, classify_mcp};
 use crate::schema::{MAX_ARGUMENT_BYTES, MAX_JSON_DEPTH};
 use crate::state::{
     Effect, ExecutionState, FailureSemantics, InvocationId, ResolutionOutcome, RetryDecision,
@@ -51,6 +57,8 @@ pub enum RuntimeError {
     PanicBeforeDispatch,
     #[error("callable admission overloaded")]
     Overloaded,
+    #[error("idempotency key conflicts with prior arguments")]
+    IdempotencyConflict,
 }
 
 const DEFAULT_GLOBAL_ACTIVE: usize = 16;
@@ -107,7 +115,17 @@ pub struct DispatchPermit {
     principal_id: String,
     agent_id: String,
     arguments_hmac: Vec<u8>,
+    scope_hmac: Vec<u8>,
+    idempotency: Option<IdempotencyBinding>,
+    attempt_number: u32,
+    prior_unknown: bool,
+    first_dispatch: Instant,
+    deadline: Instant,
+    retry_issued: AtomicBool,
     hmac_key_id: String,
+    contract_hashes: ContractHashes,
+    policy_version: String,
+    protocol_version: Option<String>,
     effectful: bool,
     failure_unknown: bool,
     consumed: AtomicBool,
@@ -120,6 +138,14 @@ pub enum OutputWithholding {
     TooLarge,
     NotJson,
     NormalizationTimeout,
+}
+
+struct FinalizationDetails {
+    retry: Option<RetryDecision>,
+    needs_guard: Option<bool>,
+    reason_code: Option<&'static str>,
+    output_withheld: bool,
+    withheld_reason: Option<&'static str>,
 }
 
 impl OutputWithholding {
@@ -157,6 +183,11 @@ impl DispatchPermit {
             arguments_hmac: self.arguments_hmac.clone(),
             hmac_key_id: self.hmac_key_id.clone(),
             timestamp: std::time::SystemTime::now(),
+            contract_hashes: Some(self.contract_hashes),
+            policy_version: Some(self.policy_version.clone()),
+            evidence: None,
+            duration_ms: None,
+            protocol_version: self.protocol_version.clone(),
         }
     }
 }
@@ -196,7 +227,7 @@ struct PendingApproval {
 }
 
 pub enum BeginOutcome {
-    Permit(DispatchPermit),
+    Permit(Box<DispatchPermit>),
     Result(Box<ExecutionResult>),
 }
 
@@ -233,6 +264,7 @@ pub enum PreDispatchStop {
     Deadline,
     Cancelled,
     Overloaded,
+    CredentialUnavailable,
 }
 
 struct ResumeReady {
@@ -255,10 +287,23 @@ pub struct Runtime {
     key_id: String,
     allowed_resolvers: HashSet<String>,
     journal_broken: AtomicBool,
+    audit_degraded: AtomicBool,
     approval_signer: ApprovalSigner,
+    audit_cipher: AuditCipher,
     pending_approvals: Mutex<HashMap<InvocationId, PendingApproval>>,
     approval_ttl_secs: u64,
+    mcp_max_retries: u32,
     admission: Arc<Mutex<AdmissionState>>,
+    mcp_review_settings: RwLock<HashMap<(TenantId, ToolId), McpReviewSettings>>,
+    mcp_observations: RwLock<HashMap<(TenantId, ToolId), ContractPin>>,
+    mcp_protocol_versions: RwLock<HashMap<(TenantId, ToolId), String>>,
+}
+
+#[derive(Clone)]
+struct McpReviewSettings {
+    reviewers: HashSet<String>,
+    policies: DriftPolicies,
+    development_profile: bool,
 }
 
 const MAX_PENDING_APPROVALS: usize = 4_096;
@@ -298,6 +343,8 @@ impl Runtime {
             return Err(RuntimeError::InvalidKey);
         }
         let approval_signer = ApprovalSigner::new(&key).map_err(|_| RuntimeError::InvalidKey)?;
+        let audit_cipher =
+            AuditCipher::from_root_key(&key).map_err(|_| RuntimeError::InvalidKey)?;
         let journal = SqliteJournal::open(path, &key_id).map_err(|_| RuntimeError::Unavailable)?;
         journal
             .verify_or_store_key(&key)
@@ -311,15 +358,21 @@ impl Runtime {
             key_id,
             allowed_resolvers,
             journal_broken: AtomicBool::new(false),
+            audit_degraded: AtomicBool::new(false),
             approval_signer,
+            audit_cipher,
             pending_approvals: Mutex::new(HashMap::new()),
             approval_ttl_secs: 300,
+            mcp_max_retries: 1,
             admission: Arc::new(Mutex::new(AdmissionState {
                 global_active: 0,
                 by_tool: HashMap::new(),
                 global_limit: DEFAULT_GLOBAL_ACTIVE,
                 per_tool_limit: DEFAULT_PER_TOOL_ACTIVE,
             })),
+            mcp_review_settings: RwLock::new(HashMap::new()),
+            mcp_observations: RwLock::new(HashMap::new()),
+            mcp_protocol_versions: RwLock::new(HashMap::new()),
         })
     }
 
@@ -333,11 +386,67 @@ impl Runtime {
         Self::open(path, key_id, key, allowed_resolvers)
     }
 
+    pub fn drain_audit(
+        &self,
+        tenant_id: &TenantId,
+        limit: usize,
+    ) -> Result<Vec<AuditDelivery>, RuntimeError> {
+        let events = self
+            .journal
+            .drain_audit(tenant_id, limit)
+            .map_err(|_| RuntimeError::Unavailable)?;
+        events
+            .into_iter()
+            .map(|event| {
+                let redacted_jcs = self
+                    .audit_cipher
+                    .decrypt(&event)
+                    .map_err(|_| RuntimeError::Unavailable)?;
+                Ok(AuditDelivery {
+                    event_id: event.event_id,
+                    tenant_id: event.tenant_id,
+                    redacted_jcs,
+                })
+            })
+            .collect()
+    }
+
+    pub fn ack_audit(
+        &self,
+        tenant_id: &TenantId,
+        event_ids: &[Uuid],
+    ) -> Result<usize, RuntimeError> {
+        self.journal
+            .ack_audit(tenant_id, event_ids)
+            .map_err(|_| RuntimeError::Unavailable)
+    }
+
+    pub fn audit_health(&self) -> Result<AuditHealth, RuntimeError> {
+        let (pending_events, pending_encrypted_bytes) = self
+            .journal
+            .audit_health()
+            .map_err(|_| RuntimeError::Unavailable)?;
+        Ok(AuditHealth {
+            pending_events,
+            pending_encrypted_bytes,
+            capacity_bytes: 16 * 1024 * 1024,
+            delivery_degraded: self.audit_degraded.load(Ordering::Acquire),
+        })
+    }
+
     pub fn set_approval_ttl_secs(&mut self, seconds: u64) -> Result<(), RuntimeError> {
         if !(1..=900).contains(&seconds) {
             return Err(RuntimeError::InvalidContract);
         }
         self.approval_ttl_secs = seconds;
+        Ok(())
+    }
+
+    pub fn set_mcp_max_retries(&mut self, retries: u32) -> Result<(), RuntimeError> {
+        if retries > 3 {
+            return Err(RuntimeError::InvalidContract);
+        }
+        self.mcp_max_retries = retries;
         Ok(())
     }
 
@@ -439,6 +548,9 @@ impl Runtime {
                 "CANCELLED_PRE_DISPATCH",
             ),
             PreDispatchStop::Overloaded => (ExecutionState::FailedPreDispatch, "OVERLOADED"),
+            PreDispatchStop::CredentialUnavailable => {
+                (ExecutionState::FailedPreDispatch, "CREDENTIAL_UNAVAILABLE")
+            }
         };
         self.pre_dispatch_result(
             invocation_id,
@@ -474,6 +586,235 @@ impl Runtime {
                 RegistrationError::InvalidRegistration => RuntimeError::InvalidContract,
                 RegistrationError::DuplicateTool => RuntimeError::DuplicateTool,
             })
+    }
+
+    pub fn register_mcp(
+        &self,
+        tool: ToolRegistration,
+        allowed_headers: &HashSet<(String, String)>,
+    ) -> Result<ContractHashes, RuntimeError> {
+        self.registry
+            .write()
+            .map_err(|_| RuntimeError::Unavailable)?
+            .register_mcp(tool, allowed_headers)
+            .map_err(|error| match error {
+                RegistrationError::InvalidRegistration => RuntimeError::InvalidContract,
+                RegistrationError::DuplicateTool => RuntimeError::DuplicateTool,
+            })
+    }
+
+    pub fn replace_mcp(
+        &self,
+        tool: ToolRegistration,
+        allowed_headers: &HashSet<(String, String)>,
+    ) -> Result<ContractHashes, RuntimeError> {
+        self.registry
+            .write()
+            .map_err(|_| RuntimeError::Unavailable)?
+            .replace_mcp(tool, allowed_headers)
+            .map_err(|error| match error {
+                RegistrationError::InvalidRegistration => RuntimeError::InvalidContract,
+                RegistrationError::DuplicateTool => RuntimeError::DuplicateTool,
+            })
+    }
+
+    pub fn configure_mcp_review(
+        &self,
+        tenant_id: &TenantId,
+        tool_id: &ToolId,
+        reviewers: HashSet<String>,
+        policies: DriftPolicies,
+        development_profile: bool,
+    ) -> Result<(), RuntimeError> {
+        if tenant_id.0.trim().is_empty()
+            || reviewers.is_empty()
+            || reviewers.iter().any(|value| value.trim().is_empty())
+        {
+            return Err(RuntimeError::InvalidContract);
+        }
+        let registry = self.registry()?;
+        let tool = registry.get(tool_id).ok_or(RuntimeError::InvalidContract)?;
+        if tool.contract.source_type() != SourceType::Mcp {
+            return Err(RuntimeError::InvalidContract);
+        }
+        let candidate = ContractPin {
+            hashes: tool.hashes,
+            contract_version: tool.contract.contract_version.clone(),
+        };
+        compare_drift(
+            &candidate,
+            &candidate,
+            Effect::from(tool.contract.effect()),
+            development_profile,
+            policies,
+        )
+        .map_err(|_| RuntimeError::InvalidContract)?;
+        drop(registry);
+        self.mcp_review_settings
+            .write()
+            .map_err(|_| RuntimeError::Unavailable)?
+            .insert(
+                (tenant_id.clone(), tool_id.clone()),
+                McpReviewSettings {
+                    reviewers,
+                    policies,
+                    development_profile,
+                },
+            );
+        Ok(())
+    }
+
+    pub fn observe_mcp_contract(
+        &self,
+        tenant_id: &TenantId,
+        tool_id: &ToolId,
+        observed: ContractPin,
+    ) -> Result<(), RuntimeError> {
+        if observed.contract_version.trim().is_empty()
+            || !self
+                .mcp_review_settings
+                .read()
+                .map_err(|_| RuntimeError::Unavailable)?
+                .contains_key(&(tenant_id.clone(), tool_id.clone()))
+        {
+            return Err(RuntimeError::InvalidContract);
+        }
+        self.mcp_observations
+            .write()
+            .map_err(|_| RuntimeError::Unavailable)?
+            .insert((tenant_id.clone(), tool_id.clone()), observed);
+        Ok(())
+    }
+
+    pub fn set_mcp_protocol_version(
+        &self,
+        tenant_id: &TenantId,
+        tool_id: &ToolId,
+        version: &str,
+    ) -> Result<(), RuntimeError> {
+        if version.is_empty()
+            || version.len() > 32
+            || !version
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+            || !self
+                .mcp_review_settings
+                .read()
+                .map_err(|_| RuntimeError::Unavailable)?
+                .contains_key(&(tenant_id.clone(), tool_id.clone()))
+        {
+            return Err(RuntimeError::InvalidContract);
+        }
+        self.mcp_protocol_versions
+            .write()
+            .map_err(|_| RuntimeError::Unavailable)?
+            .insert((tenant_id.clone(), tool_id.clone()), version.to_owned());
+        Ok(())
+    }
+
+    pub fn diff_mcp_contract(
+        &self,
+        tenant_id: &TenantId,
+        tool_id: &ToolId,
+    ) -> Result<Option<DriftDiff>, RuntimeError> {
+        let key = (tenant_id.clone(), tool_id.clone());
+        let observed = self
+            .mcp_observations
+            .read()
+            .map_err(|_| RuntimeError::Unavailable)?
+            .get(&key)
+            .cloned()
+            .ok_or(RuntimeError::InvalidContract)?;
+        let settings = self
+            .mcp_review_settings
+            .read()
+            .map_err(|_| RuntimeError::Unavailable)?
+            .get(&key)
+            .cloned()
+            .ok_or(RuntimeError::InvalidContract)?;
+        let Some(pinned) = self
+            .journal
+            .contract_pin(tenant_id, tool_id)
+            .map_err(|_| RuntimeError::Unavailable)?
+        else {
+            return Ok(None);
+        };
+        let registry = self.registry()?;
+        let tool = registry.get(tool_id).ok_or(RuntimeError::InvalidContract)?;
+        compare_drift(
+            &pinned,
+            &observed,
+            Effect::from(tool.contract.effect()),
+            settings.development_profile,
+            settings.policies,
+        )
+        .map(Some)
+        .map_err(|_| RuntimeError::InvalidContract)
+    }
+
+    /// Reviewer identity comes from the authenticated host, never tool input.
+    pub fn review_mcp_contract(
+        &self,
+        tenant_id: &TenantId,
+        tool_id: &ToolId,
+        reviewer_id: &str,
+        expected: Option<&ContractPin>,
+        reviewed_observation: &ContractPin,
+    ) -> Result<bool, RuntimeError> {
+        let key = (tenant_id.clone(), tool_id.clone());
+        let settings = self
+            .mcp_review_settings
+            .read()
+            .map_err(|_| RuntimeError::Unavailable)?
+            .get(&key)
+            .cloned()
+            .ok_or(RuntimeError::Denied)?;
+        if !settings.reviewers.contains(reviewer_id) {
+            return Err(RuntimeError::Denied);
+        }
+        let observations = self
+            .mcp_observations
+            .read()
+            .map_err(|_| RuntimeError::Unavailable)?;
+        if observations.get(&key) != Some(reviewed_observation) {
+            return Ok(false);
+        }
+        let event = AuditEvent {
+            event_id: Uuid::new_v4(),
+            invocation_id: Self::new_invocation_id(),
+            tool_id: tool_id.clone(),
+            tenant_id: tenant_id.clone(),
+            principal_id: reviewer_id.to_owned(),
+            agent_id: "trusted-host".to_owned(),
+            state: ExecutionState::Validated,
+            retry_decision: None,
+            reason_code: Some("CONTRACT_REVIEW"),
+            output_withheld: false,
+            withheld_reason: None,
+            unknown: false,
+            arguments_hmac: Vec::new(),
+            hmac_key_id: self.key_id.clone(),
+            timestamp: std::time::SystemTime::now(),
+            contract_hashes: Some(reviewed_observation.hashes),
+            policy_version: None,
+            evidence: None,
+            duration_ms: None,
+            protocol_version: None,
+        };
+        let encrypted = self
+            .audit_cipher
+            .encrypt(&event)
+            .map_err(|_| RuntimeError::Unavailable)?;
+        self.journal
+            .review_contract_pin(
+                tenant_id,
+                tool_id,
+                expected,
+                reviewed_observation,
+                reviewer_id,
+                &encrypted,
+            )
+            .map_err(|_| RuntimeError::Unavailable)
     }
 
     fn registry(&self) -> Result<RwLockReadGuard<'_, ToolRegistry>, RuntimeError> {
@@ -550,6 +891,11 @@ impl Runtime {
             arguments_hmac,
             hmac_key_id: self.key_id.clone(),
             timestamp: std::time::SystemTime::now(),
+            contract_hashes: None,
+            policy_version: None,
+            evidence: None,
+            duration_ms: None,
+            protocol_version: None,
         };
         Ok(ExecutionResult {
             invocation_id,
@@ -591,7 +937,7 @@ impl Runtime {
         context: &InvocationContext,
     ) -> Result<DispatchPermit, RuntimeError> {
         match self.prepare_with_id(invocation_id, tool_id, arguments, scope_key, context)? {
-            BeginOutcome::Permit(permit) => Ok(permit),
+            BeginOutcome::Permit(permit) => Ok(*permit),
             BeginOutcome::Result(result) => {
                 if result.state == ExecutionState::AwaitingApproval {
                     self.pending_approvals
@@ -871,17 +1217,32 @@ impl Runtime {
             .get(&preflight.tool_id)
             .cloned()
             .ok_or(RuntimeError::Denied)?;
-        let permit = self.dispatch(
+        match self.dispatch(
             preflight.invocation_id.clone(),
             &preflight.tool_id,
             &tool,
+            arguments,
             context,
             preflight.scope_hmac.clone(),
             preflight.arguments_hmac.clone(),
             None,
+            deadline,
             lease,
-        )?;
-        Ok(BeginOutcome::Permit(permit))
+        ) {
+            Ok(permit) => Ok(BeginOutcome::Permit(Box::new(permit))),
+            Err(RuntimeError::Denied | RuntimeError::UnresolvedPriorAction) => self
+                .pre_dispatch_result(
+                    preflight.invocation_id.clone(),
+                    &preflight.tool_id,
+                    context,
+                    preflight.arguments_hmac.clone(),
+                    ExecutionState::Denied,
+                    "DISPATCH_DENIED",
+                    None,
+                )
+                .map(|result| BeginOutcome::Result(Box::new(result))),
+            Err(error) => Err(error),
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -890,12 +1251,23 @@ impl Runtime {
         invocation_id: InvocationId,
         tool_id: &ToolId,
         tool: &crate::policy::RegisteredTool,
+        arguments: &[u8],
         context: &InvocationContext,
         scope_hmac: Vec<u8>,
         arguments_hmac: Vec<u8>,
         nonce: Option<&str>,
+        deadline: Instant,
         lease: &AdmissionLease,
     ) -> Result<DispatchPermit, RuntimeError> {
+        let protocol_version = if tool.contract.source_type() == SourceType::Mcp {
+            self.mcp_protocol_versions
+                .read()
+                .map_err(|_| RuntimeError::Unavailable)?
+                .get(&(context.tenant_id.clone(), tool_id.clone()))
+                .cloned()
+        } else {
+            None
+        };
         let record = DispatchRecord {
             invocation_id: &invocation_id,
             tenant_id: &context.tenant_id,
@@ -907,12 +1279,84 @@ impl Runtime {
             failure_unknown: FailureSemantics::from(tool.contract.failure_semantics())
                 == FailureSemantics::Unknown,
         };
-        let write = match nonce {
-            Some(nonce) => self.journal.record_approved_dispatching(&record, nonce),
-            None => self.journal.record_dispatching(&record),
+        let audit_event = AuditEvent {
+            event_id: Uuid::new_v4(),
+            invocation_id: invocation_id.clone(),
+            tool_id: tool_id.clone(),
+            tenant_id: context.tenant_id.clone(),
+            principal_id: context.principal_id.clone(),
+            agent_id: context.agent_id.clone(),
+            state: ExecutionState::Dispatching,
+            retry_decision: None,
+            reason_code: None,
+            output_withheld: false,
+            withheld_reason: None,
+            unknown: false,
+            arguments_hmac: arguments_hmac.clone(),
+            hmac_key_id: self.key_id.clone(),
+            timestamp: std::time::SystemTime::now(),
+            contract_hashes: Some(tool.hashes),
+            policy_version: Some(tool.policy_version.clone()),
+            evidence: None,
+            duration_ms: None,
+            protocol_version: protocol_version.clone(),
+        };
+        let encrypted_audit = self
+            .audit_cipher
+            .encrypt(&audit_event)
+            .map_err(|_| RuntimeError::JournalBeforeDispatch)?;
+        let idempotency = if tool.contract.source_type() == SourceType::Mcp {
+            let parsed = parse_bounded_json(arguments, MAX_ARGUMENT_BYTES, MAX_JSON_DEPTH)
+                .map_err(|_| RuntimeError::InvalidInvocation)?;
+            Some(
+                IdempotencyBinding::derive(&self.key, self.runtime_id, context, tool_id, &parsed)
+                    .map_err(|_| RuntimeError::InvalidInvocation)?,
+            )
+        } else {
+            None
+        };
+        let write = match tool.contract.source_type() {
+            crate::contract::SourceType::Mcp => {
+                let expected_pin = ContractPin {
+                    hashes: tool.hashes,
+                    contract_version: tool.contract.contract_version.clone(),
+                };
+                // A refreshed definition must be installed and reviewed before
+                // any further dispatch; a stale registry entry cannot use its
+                // old durable pin after discovery observes a changed contract.
+                let observation = self
+                    .mcp_observations
+                    .read()
+                    .map_err(|_| RuntimeError::Unavailable)?;
+                if let Some(observed) =
+                    observation.get(&(context.tenant_id.clone(), tool_id.clone()))
+                    && observed != &expected_pin
+                {
+                    return Err(RuntimeError::Denied);
+                }
+                self.journal.record_mcp_dispatching_with_audit(
+                    &record,
+                    nonce,
+                    &encrypted_audit,
+                    &expected_pin,
+                    idempotency.as_ref(),
+                )
+            }
+            crate::contract::SourceType::PythonCallable => match nonce {
+                Some(nonce) => self.journal.record_approved_dispatching_with_audit(
+                    &record,
+                    nonce,
+                    &encrypted_audit,
+                ),
+                None => self
+                    .journal
+                    .record_dispatching_with_audit(&record, &encrypted_audit),
+            },
         };
         write.map_err(|error| match error {
             JournalError::GuardBlocked => RuntimeError::UnresolvedPriorAction,
+            JournalError::DriftBlocked => RuntimeError::Denied,
+            JournalError::IdempotencyConflict => RuntimeError::IdempotencyConflict,
             JournalError::Unavailable | JournalError::Storage(_) => {
                 RuntimeError::JournalBeforeDispatch
             }
@@ -925,7 +1369,17 @@ impl Runtime {
             principal_id: context.principal_id.clone(),
             agent_id: context.agent_id.clone(),
             arguments_hmac,
+            scope_hmac,
+            idempotency,
+            attempt_number: 1,
+            prior_unknown: false,
+            first_dispatch: Instant::now(),
+            deadline,
+            retry_issued: AtomicBool::new(false),
             hmac_key_id: self.key_id.clone(),
+            contract_hashes: tool.hashes,
+            policy_version: tool.policy_version.clone(),
+            protocol_version,
             effectful: Effect::from(tool.contract.effect()).is_effectful(),
             failure_unknown: FailureSemantics::from(tool.contract.failure_semantics())
                 == FailureSemantics::Unknown,
@@ -976,6 +1430,11 @@ impl Runtime {
             arguments_hmac,
             hmac_key_id: self.key_id.clone(),
             timestamp: std::time::SystemTime::now(),
+            contract_hashes: None,
+            policy_version: None,
+            evidence: None,
+            duration_ms: None,
+            protocol_version: None,
         };
         Ok(ExecutionResult {
             invocation_id,
@@ -1195,13 +1654,26 @@ impl Runtime {
             preflight.invocation_id.clone(),
             &preflight.tool_id,
             &checked.tool,
+            arguments,
             context,
             checked.scope_hmac,
             checked.arguments_hmac,
             Some(&checked.pending.nonce),
+            deadline,
             lease,
         ) {
-            Ok(permit) => Ok(BeginOutcome::Permit(permit)),
+            Ok(permit) => Ok(BeginOutcome::Permit(Box::new(permit))),
+            Err(RuntimeError::Denied) => self
+                .pre_dispatch_result(
+                    preflight.invocation_id.clone(),
+                    &preflight.tool_id,
+                    context,
+                    self.hmac(arguments)?,
+                    ExecutionState::Denied,
+                    "DISPATCH_DENIED",
+                    None,
+                )
+                .map(|result| BeginOutcome::Result(Box::new(result))),
             Err(RuntimeError::UnresolvedPriorAction) => self
                 .pre_dispatch_result(
                     preflight.invocation_id.clone(),
@@ -1461,6 +1933,232 @@ impl Runtime {
         Ok(())
     }
 
+    /// Return a provider delivery key only for a trusted declared MCP mode.
+    /// The binding may pass it to the SDK transport; it must never log it.
+    pub fn mcp_delivery_key(
+        &self,
+        permit: &DispatchPermit,
+    ) -> Result<Option<String>, RuntimeError> {
+        if permit.runtime_id != self.runtime_id {
+            return Err(RuntimeError::InvalidPermit);
+        }
+        let registry = self.registry()?;
+        let tool = registry
+            .get(&permit.tool_id)
+            .ok_or(RuntimeError::InvalidPermit)?;
+        if tool.contract.source_type() != SourceType::Mcp || tool.hashes != permit.contract_hashes {
+            return Err(RuntimeError::InvalidPermit);
+        }
+        if tool.contract.idempotency.mode == IdempotencyMode::None {
+            return Ok(None);
+        }
+        let binding = permit
+            .idempotency
+            .as_ref()
+            .ok_or(RuntimeError::InvalidPermit)?;
+        Ok(Some(binding.key_hex()))
+    }
+
+    /// Authorize only a second or later attempt of this exact invocation.
+    /// The previous permit's admission slot stays counted until all attempts exit.
+    pub fn authorize_mcp_retry(
+        &self,
+        previous: &DispatchPermit,
+        arguments: &[u8],
+        scope_key: &str,
+        context: &InvocationContext,
+    ) -> Result<DispatchPermit, RuntimeError> {
+        self.authorize_mcp_retry_at(previous, arguments, scope_key, context, Instant::now())
+    }
+
+    fn authorize_mcp_retry_at(
+        &self,
+        previous: &DispatchPermit,
+        arguments: &[u8],
+        scope_key: &str,
+        context: &InvocationContext,
+        now: Instant,
+    ) -> Result<DispatchPermit, RuntimeError> {
+        if previous.retry_issued.load(Ordering::Acquire) {
+            return Err(RuntimeError::InvalidPermit);
+        }
+        if previous.runtime_id != self.runtime_id
+            || !previous.consumed.load(Ordering::Acquire)
+            || !previous.finalized.load(Ordering::Acquire)
+            || previous.attempt_number > self.mcp_max_retries
+            || now >= previous.deadline
+            || previous.tenant_id != context.tenant_id
+            || previous.principal_id != context.principal_id
+            || previous.agent_id != context.agent_id
+            || scope_key.is_empty()
+            || self.journal_broken.load(Ordering::Acquire)
+        {
+            return Err(RuntimeError::Denied);
+        }
+        let tool = self
+            .registry()?
+            .get(&previous.tool_id)
+            .cloned()
+            .ok_or(RuntimeError::Denied)?;
+        if tool.contract.source_type() != SourceType::Mcp
+            || tool.hashes != previous.contract_hashes
+            || tool.policy_version != previous.policy_version
+        {
+            return Err(RuntimeError::Denied);
+        }
+        let prior_state = self
+            .journal
+            .retryable_state(&previous.invocation_id)
+            .map_err(|_| RuntimeError::Denied)?;
+        let prior_execution_state = match prior_state {
+            RetryableJournalState::FailedPreDispatch => ExecutionState::FailedPreDispatch,
+            RetryableJournalState::FailedReported => ExecutionState::FailedReported,
+            RetryableJournalState::UnknownAfterDispatch => ExecutionState::UnknownAfterDispatch,
+        };
+        prior_execution_state
+            .transition(ExecutionState::Dispatching)
+            .map_err(|_| RuntimeError::Denied)?;
+        let require_guard = match prior_state {
+            RetryableJournalState::FailedPreDispatch => {
+                if !tool.contract.retry_policy.allow_proven_pre_dispatch {
+                    return Err(RuntimeError::Denied);
+                }
+                false
+            }
+            RetryableJournalState::FailedReported => {
+                if previous.effectful && previous.failure_unknown {
+                    true
+                } else if tool.contract.retry_policy.allow_atomic_reported_failure {
+                    false
+                } else {
+                    return Err(RuntimeError::Denied);
+                }
+            }
+            RetryableJournalState::UnknownAfterDispatch => {
+                if previous.effectful {
+                    true
+                } else if tool.contract.retry_policy.allow_read_only_unknown {
+                    false
+                } else {
+                    return Err(RuntimeError::Denied);
+                }
+            }
+        };
+        if require_guard {
+            let window_ms = match tool.contract.idempotency.guarantee {
+                IdempotencyGuarantee::ProviderEnforced => tool.contract.idempotency.window_ms,
+                IdempotencyGuarantee::None => None,
+            }
+            .ok_or(RuntimeError::Denied)?;
+            if tool.contract.idempotency.mode == IdempotencyMode::None
+                || now.saturating_duration_since(previous.first_dispatch)
+                    >= Duration::from_millis(window_ms)
+            {
+                return Err(RuntimeError::Denied);
+            }
+        }
+        let parsed = self.validate_for_tool(&previous.tool_id, arguments)?;
+        if evaluate_policy(Some(&tool), context, &parsed) != PolicyDecision::Allow {
+            return Err(RuntimeError::Denied);
+        }
+        let scope_hmac = self.hmac(scope_key.as_bytes())?;
+        if !self
+            .approval_signer
+            .same_binding(&previous.scope_hmac, &scope_hmac)
+            .map_err(|_| RuntimeError::Unavailable)?
+        {
+            return Err(RuntimeError::Denied);
+        }
+        let idempotency = IdempotencyBinding::derive(
+            &self.key,
+            self.runtime_id,
+            context,
+            &previous.tool_id,
+            &parsed,
+        )
+        .map_err(|_| RuntimeError::InvalidInvocation)?;
+        let old = previous.idempotency.as_ref().ok_or(RuntimeError::Denied)?;
+        if !self
+            .approval_signer
+            .same_binding(old.key_bytes(), idempotency.key_bytes())
+            .map_err(|_| RuntimeError::Unavailable)?
+            || !self
+                .approval_signer
+                .same_binding(old.arguments_hmac(), idempotency.arguments_hmac())
+                .map_err(|_| RuntimeError::Unavailable)?
+        {
+            return Err(RuntimeError::IdempotencyConflict);
+        }
+        if previous.retry_issued.swap(true, Ordering::AcqRel) {
+            return Err(RuntimeError::InvalidPermit);
+        }
+        let attempt_number = previous
+            .attempt_number
+            .checked_add(1)
+            .ok_or(RuntimeError::Denied)?;
+        let record = DispatchRecord {
+            invocation_id: &previous.invocation_id,
+            tenant_id: &previous.tenant_id,
+            tool_id: &previous.tool_id,
+            scope_hmac: &previous.scope_hmac,
+            arguments_hmac: &previous.arguments_hmac,
+            hmac_key_id: &self.key_id,
+            effectful: previous.effectful,
+            failure_unknown: previous.failure_unknown,
+        };
+        let audit_event = previous.audit_event(ExecutionState::Dispatching, None);
+        let audit = self
+            .audit_cipher
+            .encrypt(&audit_event)
+            .map_err(|_| RuntimeError::JournalBeforeDispatch)?;
+        let expected_pin = ContractPin {
+            hashes: tool.hashes,
+            contract_version: tool.contract.contract_version.clone(),
+        };
+        self.journal
+            .record_mcp_retry_dispatching(
+                &record,
+                &expected_pin,
+                &idempotency,
+                attempt_number,
+                require_guard,
+                &audit,
+            )
+            .map_err(|error| match error {
+                JournalError::DriftBlocked | JournalError::GuardBlocked => RuntimeError::Denied,
+                JournalError::IdempotencyConflict => RuntimeError::IdempotencyConflict,
+                JournalError::Unavailable | JournalError::Storage(_) => {
+                    RuntimeError::JournalBeforeDispatch
+                }
+            })?;
+        Ok(DispatchPermit {
+            invocation_id: previous.invocation_id.clone(),
+            runtime_id: self.runtime_id,
+            tool_id: previous.tool_id.clone(),
+            tenant_id: previous.tenant_id.clone(),
+            principal_id: previous.principal_id.clone(),
+            agent_id: previous.agent_id.clone(),
+            arguments_hmac: previous.arguments_hmac.clone(),
+            scope_hmac: previous.scope_hmac.clone(),
+            idempotency: Some(idempotency),
+            attempt_number,
+            prior_unknown: prior_state == RetryableJournalState::UnknownAfterDispatch
+                || require_guard,
+            first_dispatch: previous.first_dispatch,
+            deadline: previous.deadline,
+            retry_issued: AtomicBool::new(false),
+            hmac_key_id: self.key_id.clone(),
+            contract_hashes: previous.contract_hashes,
+            policy_version: previous.policy_version.clone(),
+            protocol_version: previous.protocol_version.clone(),
+            effectful: previous.effectful,
+            failure_unknown: previous.failure_unknown,
+            consumed: AtomicBool::new(false),
+            finalized: AtomicBool::new(false),
+            _lease: previous._lease.clone(),
+        })
+    }
+
     pub fn finalize(
         &self,
         permit: &DispatchPermit,
@@ -1475,10 +2173,116 @@ impl Runtime {
         state: ExecutionState,
         withholding: Option<OutputWithholding>,
     ) -> Result<ExecutionResult, RuntimeError> {
+        let tool = self
+            .registry()?
+            .get(&permit.tool_id)
+            .cloned()
+            .ok_or(RuntimeError::InvalidPermit)?;
+        if tool.contract.source_type() != SourceType::PythonCallable {
+            return Err(RuntimeError::InvalidPermit);
+        }
+        self.finalize_with_details(
+            permit,
+            state,
+            FinalizationDetails {
+                retry: None,
+                needs_guard: None,
+                reason_code: None,
+                output_withheld: withholding.is_some(),
+                withheld_reason: withholding.map(OutputWithholding::as_code),
+            },
+        )
+    }
+
+    /// Classify a complete MCP attempt from a typed transport observation.
+    /// Adapter exception text and credentials never cross this boundary.
+    pub fn finalize_mcp(
+        &self,
+        permit: &DispatchPermit,
+        evidence: McpEvidence,
+        model_output_withheld: bool,
+    ) -> Result<ExecutionResult, RuntimeError> {
+        self.finalize_mcp_with_output(
+            permit,
+            evidence,
+            model_output_withheld.then_some(OutputWithholding::TooLarge),
+        )
+    }
+
+    pub fn finalize_mcp_with_output(
+        &self,
+        permit: &DispatchPermit,
+        evidence: McpEvidence,
+        model_withholding: Option<OutputWithholding>,
+    ) -> Result<ExecutionResult, RuntimeError> {
+        let tool = self
+            .registry()?
+            .get(&permit.tool_id)
+            .cloned()
+            .ok_or(RuntimeError::InvalidPermit)?;
+        if tool.contract.source_type() != SourceType::Mcp || tool.hashes != permit.contract_hashes {
+            return Err(RuntimeError::InvalidPermit);
+        }
+        let now = Instant::now();
+        let attempts_remain =
+            permit.attempt_number <= self.mcp_max_retries && now < permit.deadline;
+        let provider_retry_bound = attempts_remain
+            && permit.idempotency.is_some()
+            && tool.contract.idempotency.mode != IdempotencyMode::None
+            && tool.contract.idempotency.guarantee == IdempotencyGuarantee::ProviderEnforced
+            && tool.contract.idempotency.window_ms.is_some_and(|window| {
+                now.saturating_duration_since(permit.first_dispatch) < Duration::from_millis(window)
+            });
+        let classification = classify_mcp(
+            evidence,
+            Effect::from(tool.contract.effect()),
+            FailureSemantics::from(tool.contract.failure_semantics()),
+            tool.contract.retry_policy,
+            provider_retry_bound,
+        );
+        let retry = if attempts_remain {
+            classification.retry
+        } else {
+            RetryDecision::DenyRetry
+        };
+        let output_withheld = classification.output_withheld || model_withholding.is_some();
+        if model_withholding.is_some() && classification.state != ExecutionState::Succeeded {
+            return Err(RuntimeError::InvalidInvocation);
+        }
+        self.finalize_with_details(
+            permit,
+            classification.state,
+            FinalizationDetails {
+                retry: Some(retry),
+                needs_guard: Some(classification.needs_guard),
+                reason_code: Some(classification.reason_code),
+                output_withheld,
+                withheld_reason: if classification.output_withheld {
+                    Some(classification.reason_code)
+                } else if let Some(reason) = model_withholding {
+                    Some(reason.as_code())
+                } else {
+                    None
+                },
+            },
+        )
+    }
+
+    fn finalize_with_details(
+        &self,
+        permit: &DispatchPermit,
+        state: ExecutionState,
+        details: FinalizationDetails,
+    ) -> Result<ExecutionResult, RuntimeError> {
+        let state = if permit.prior_unknown && state != ExecutionState::Succeeded {
+            ExecutionState::UnknownAfterDispatch
+        } else {
+            state
+        };
         if permit.runtime_id != self.runtime_id || !permit.consumed.load(Ordering::Acquire) {
             return Err(RuntimeError::InvalidPermit);
         }
-        if withholding.is_some() && state != ExecutionState::Succeeded {
+        if details.output_withheld && state != ExecutionState::Succeeded && !state.is_unknown() {
             return Err(RuntimeError::InvalidInvocation);
         }
         ExecutionState::Dispatching
@@ -1488,19 +2292,24 @@ impl Runtime {
             return Err(RuntimeError::InvalidPermit);
         }
         let unknown = state.is_unknown();
-        let needs_guard = permit.effectful
-            && (unknown || (state == ExecutionState::FailedReported && permit.failure_unknown));
-        let retry = if needs_guard || permit.effectful {
-            RetryDecision::DenyRetry
-        } else {
-            RetryDecision::RequiresReconciliation
-        };
+        let needs_guard = details.needs_guard.unwrap_or_else(|| {
+            permit.effectful
+                && (unknown || (state == ExecutionState::FailedReported && permit.failure_unknown))
+        }) || (permit.effectful && unknown);
+        let retry = details.retry.unwrap_or({
+            if needs_guard || permit.effectful {
+                RetryDecision::DenyRetry
+            } else {
+                RetryDecision::RequiresReconciliation
+            }
+        });
         if self
             .journal
             .finalize(&permit.invocation_id, state, retry, needs_guard)
             .is_err()
         {
             self.journal_broken.store(true, Ordering::Release);
+            self.audit_degraded.store(true, Ordering::Release);
             return Ok(ExecutionResult {
                 invocation_id: permit.invocation_id.clone(),
                 state: ExecutionState::UnknownAfterDispatch,
@@ -1511,7 +2320,7 @@ impl Runtime {
                     Some(RetryDecision::DenyRetry),
                 ),
                 unresolved_record_id: None,
-                reason_code: None,
+                reason_code: details.reason_code,
                 approval_request: None,
                 output_withheld: false,
                 withheld_reason: None,
@@ -1529,8 +2338,21 @@ impl Runtime {
             None
         };
         let mut audit_event = permit.audit_event(state, Some(retry));
-        audit_event.output_withheld = withholding.is_some();
-        audit_event.withheld_reason = withholding.map(OutputWithholding::as_code);
+        audit_event.reason_code = details.reason_code;
+        audit_event.evidence = details.reason_code;
+        audit_event.output_withheld = details.output_withheld;
+        audit_event.withheld_reason = details.withheld_reason;
+        let stored = self
+            .audit_cipher
+            .encrypt(&audit_event)
+            .and_then(|encrypted| {
+                self.journal
+                    .append_audit(&encrypted)
+                    .map_err(|_| crate::audit::AuditCryptoError::Unavailable)
+            });
+        if stored.is_err() {
+            self.audit_degraded.store(true, Ordering::Release);
+        }
         Ok(ExecutionResult {
             invocation_id: permit.invocation_id.clone(),
             state,
@@ -1538,10 +2360,10 @@ impl Runtime {
             unknown,
             audit_event,
             unresolved_record_id,
-            reason_code: None,
+            reason_code: details.reason_code,
             approval_request: None,
-            output_withheld: withholding.is_some(),
-            withheld_reason: withholding.map(OutputWithholding::as_code),
+            output_withheld: details.output_withheld,
+            withheld_reason: details.withheld_reason,
         })
     }
 
@@ -1780,6 +2602,8 @@ mod tests {
             agent_id: "agent".to_owned(),
             tenant_id: TenantId(tenant.to_owned()),
             metadata: serde_json::Value::Null,
+            intent_id: None,
+            session_id: None,
         }
     }
 
@@ -2373,5 +3197,104 @@ mod tests {
         assert!(result.audit_event.output_withheld);
         assert_eq!(result.audit_event.withheld_reason, Some("OUTPUT_TOO_LARGE"));
         assert_eq!(result.unresolved_record_id, None);
+    }
+
+    #[test]
+    fn mcp_retry_checks_window_deadline_and_preserves_prior_unknown() {
+        use crate::audit::EncryptedAuditEvent;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("journal.sqlite");
+        let mut runtime =
+            Runtime::open(&path, "key-1".into(), vec![7; 32], HashSet::new()).unwrap();
+        runtime.set_mcp_max_retries(2).unwrap();
+        let contract = crate::contract::ToolContract::from_json(
+            br#"{"id":"server/tool","name":"tool","source_type":"MCP","source_id":"server","contract_version":"1","owner":"host","input_schema":true,"idempotency":{"mode":"HEADER","parameter":"Idempotency-Key","guarantee":"PROVIDER_ENFORCED","window_ms":1000}}"#,
+        ).unwrap();
+        let hashes = runtime
+            .register(ToolRegistration::allowlist_only(
+                contract,
+                HashSet::from(["alice".into()]),
+            ))
+            .unwrap();
+        let tool = ToolId("server/tool".into());
+        let tenant = TenantId("tenant".into());
+        let pin = ContractPin {
+            hashes,
+            contract_version: "1".into(),
+        };
+        SqliteJournal::open(&path, "key-1")
+            .unwrap()
+            .review_contract_pin(
+                &tenant,
+                &tool,
+                None,
+                &pin,
+                "reviewer",
+                &EncryptedAuditEvent {
+                    event_id: Uuid::new_v4(),
+                    tenant_id: tenant.clone(),
+                    key_id: "key-1".into(),
+                    nonce: [1; 24],
+                    ciphertext: vec![2; 32],
+                },
+            )
+            .unwrap();
+        runtime
+            .configure_mcp_review(
+                &tenant,
+                &tool,
+                HashSet::from(["reviewer".into()]),
+                DriftPolicies::default(),
+                false,
+            )
+            .unwrap();
+        runtime.observe_mcp_contract(&tenant, &tool, pin).unwrap();
+        let mut host = context("alice", "tenant");
+        host.intent_id = Some("intent".into());
+        let mut first = runtime.begin(&tool, br#"{}"#, "scope", &host).unwrap();
+        runtime.consume_permit(&first).unwrap();
+        let first_result = runtime
+            .finalize_mcp(&first, McpEvidence::IncompleteWireLimit, false)
+            .unwrap();
+        assert_eq!(first_result.state, ExecutionState::UnknownAfterDispatch);
+        assert_eq!(first_result.retry_decision, RetryDecision::AllowRetry);
+        assert!(first_result.output_withheld);
+        assert_eq!(first_result.reason_code, Some("WIRE_LIMIT_INCOMPLETE"));
+        assert!(matches!(
+            runtime.authorize_mcp_retry_at(&first, br#"{}"#, "scope", &host, first.deadline),
+            Err(RuntimeError::Denied)
+        ));
+        first.deadline = first.first_dispatch + Duration::from_secs(120);
+        assert!(matches!(
+            runtime.authorize_mcp_retry_at(
+                &first,
+                br#"{}"#,
+                "scope",
+                &host,
+                first.first_dispatch + Duration::from_millis(1000),
+            ),
+            Err(RuntimeError::Denied)
+        ));
+        let retry = runtime
+            .authorize_mcp_retry(&first, br#"{}"#, "scope", &host)
+            .unwrap();
+        runtime.consume_permit(&retry).unwrap();
+        let result = runtime
+            .finalize_mcp(&retry, McpEvidence::UnexpectedInputRequired, false)
+            .unwrap();
+        assert_eq!(result.state, ExecutionState::UnknownAfterDispatch);
+        assert!(result.unknown);
+        assert_eq!(result.retry_decision, RetryDecision::DenyRetry);
+        assert!(matches!(
+            runtime.authorize_mcp_retry(&retry, br#"{}"#, "scope", &host),
+            Err(RuntimeError::Denied)
+        ));
+        assert!(
+            runtime
+                .journal
+                .has_unresolved(&tenant, &tool, &first.scope_hmac)
+                .unwrap()
+        );
     }
 }

@@ -9,6 +9,7 @@ description = "Execution safety boundary for AI agent tool calls"
 requires-python = ">=3.11"
 
 [project.optional-dependencies]
+mcp = ["mcp>=2.0.0,<2.5"]
 test = ["rfc8785==0.1.4"]
 
 [tool.maturin]

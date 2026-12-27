@@ -6,7 +6,7 @@
 
 ## Context
 
-The current callable adapter returns arbitrary Python objects and the Rust core has no output metadata. `max_output_bytes` is a validated contract field but is not enforced. PRD §§8, 12.2, and 14.1 require oversized output to be withheld without converting a confirmed outcome to failure. Output can contain secrets, and normalizing a large value can consume time or block an event loop. The [locked decisions](grill-qa.md) choose compact UTF-8 JSON as the v1 sizing representation.
+The current callable adapter returns arbitrary Python objects and the Rust core has no output metadata. `max_output_bytes` is a validated contract field but is not enforced. PRD §§8, 12.2, and 14.1 require oversized output to be withheld without converting a confirmed outcome to failure. Output can contain secrets, and normalizing a large value can consume time or block an event loop. The [locked decisions](../../openspec/changes/archive/2026-12-22-python-callable-execution-limits/grill-qa.md) choose compact UTF-8 JSON as the v1 sizing representation.
 
 ## Decision
 

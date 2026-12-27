@@ -125,6 +125,15 @@
         "server_semantic_hash": "b9c6f8402db0f8fb8c95ea22127cad2b59f043f6b39193607e6318568afe226f",
         "local_contract_hash": "c8b12ef378809ec109fe6ddddeb5e7fc390b4adc0ba6296dc4936389f1664a9c"
       }
+    },
+    {
+      "name": "mcp_header_routing",
+      "input": "{\"id\":\"billing/charge\",\"name\":\"charge\",\"source_type\":\"MCP\",\"source_id\":\"billing-prod-v1\",\"contract_version\":\"1\",\"owner\":\"host\",\"input_schema\":{\"type\":\"object\",\"properties\":{\"region\":{\"type\":\"string\",\"x-mcp-header\":\"Region\"}}},\"output_schema\":null,\"description\":\"Charge an account\",\"title\":null,\"annotations\":{\"readOnlyHint\":true},\"effect\":\"UNKNOWN\",\"failure_semantics\":\"UNKNOWN\",\"structural_extensions\":{\"mcp_server_id\":\"billing\",\"routing_headers\":[[\"/region\",\"Mcp-Param-Region\"]]}}",
+      "expected": {
+        "server_structural_hash": "86407f4ce630a579f570b93e356fe6bdf934d86840d0ef7308b66440c2374791",
+        "server_semantic_hash": "e0635ec78212618a8f5a656cbe3e7eb1ea0ea382cffc01ea8e7d9f22c087b996",
+        "local_contract_hash": "6eb59d9cf403baaddb8bcb64fc2b3514d1e4fa77b4f8693bc134eda69b8f923c"
+      }
     }
   ],
   "rejected": [

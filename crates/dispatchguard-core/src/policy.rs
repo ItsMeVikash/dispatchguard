@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use crate::contract::ToolContract;
+use crate::contract::{SourceType, ToolContract};
 use crate::fingerprint::{ContractHashes, compute_contract_hashes};
 use crate::schema::CompiledSchema;
 use crate::state::{TenantId, ToolId};
@@ -15,6 +15,8 @@ pub struct InvocationContext {
     pub agent_id: String,
     pub tenant_id: TenantId,
     pub metadata: Value,
+    pub intent_id: Option<String>,
+    pub session_id: Option<String>,
 }
 
 pub const BUILTIN_POLICY_VERSION: &str = "allowlist-v1";
@@ -70,6 +72,72 @@ impl ToolRegistry {
         &mut self,
         tool: ToolRegistration,
     ) -> Result<ContractHashes, RegistrationError> {
+        self.register_with_mcp_headers(tool, None)
+    }
+
+    /// Register a discovered MCP contract with only the host-approved header paths.
+    pub fn register_mcp(
+        &mut self,
+        tool: ToolRegistration,
+        allowed_headers: &HashSet<(String, String)>,
+    ) -> Result<ContractHashes, RegistrationError> {
+        if tool.contract.source_type() != SourceType::Mcp {
+            return Err(RegistrationError::InvalidRegistration);
+        }
+        let mut routing: Vec<_> = allowed_headers.iter().collect();
+        routing.sort();
+        let expected_routing =
+            serde_json::to_value(routing).map_err(|_| RegistrationError::InvalidRegistration)?;
+        let server_id = tool
+            .contract
+            .id()
+            .0
+            .split_once('/')
+            .map(|(server, _)| server);
+        if server_id.is_none_or(str::is_empty)
+            || tool
+                .contract
+                .structural_extensions
+                .get("mcp_server_id")
+                .and_then(serde_json::Value::as_str)
+                != server_id
+            || tool.contract.structural_extensions.get("routing_headers") != Some(&expected_routing)
+        {
+            return Err(RegistrationError::InvalidRegistration);
+        }
+        self.register_with_mcp_headers(tool, Some(allowed_headers))
+    }
+
+    /// Replace only an existing MCP definition after rediscovery. Validate the
+    /// complete candidate before changing the live registry entry.
+    pub fn replace_mcp(
+        &mut self,
+        tool: ToolRegistration,
+        allowed_headers: &HashSet<(String, String)>,
+    ) -> Result<ContractHashes, RegistrationError> {
+        let id = tool.contract.id().clone();
+        if self
+            .tools
+            .get(&id)
+            .is_none_or(|registered| registered.contract.source_type() != SourceType::Mcp)
+        {
+            return Err(RegistrationError::InvalidRegistration);
+        }
+        let mut candidate = Self::default();
+        let hashes = candidate.register_mcp(tool, allowed_headers)?;
+        let replacement = candidate
+            .tools
+            .remove(&id)
+            .ok_or(RegistrationError::InvalidRegistration)?;
+        self.tools.insert(id, replacement);
+        Ok(hashes)
+    }
+
+    fn register_with_mcp_headers(
+        &mut self,
+        tool: ToolRegistration,
+        allowed_headers: Option<&HashSet<(String, String)>>,
+    ) -> Result<ContractHashes, RegistrationError> {
         if tool.allowed_principals.is_empty()
             || tool
                 .allowed_principals
@@ -92,8 +160,11 @@ impl ToolRegistry {
             return Err(RegistrationError::DuplicateTool);
         }
         let input_validator = Arc::new(
-            CompiledSchema::compile(&tool.contract.input_schema)
-                .map_err(|_| RegistrationError::InvalidRegistration)?,
+            match allowed_headers {
+                Some(allowed) => CompiledSchema::compile_mcp(&tool.contract.input_schema, allowed),
+                None => CompiledSchema::compile(&tool.contract.input_schema),
+            }
+            .map_err(|_| RegistrationError::InvalidRegistration)?,
         );
         if let Some(output) = &tool.contract.output_schema {
             CompiledSchema::compile(output).map_err(|_| RegistrationError::InvalidRegistration)?;
@@ -178,6 +249,8 @@ mod tests {
             agent_id: "agent".to_owned(),
             tenant_id: TenantId("tenant".to_owned()),
             metadata: serde_json::Value::Null,
+            intent_id: None,
+            session_id: None,
         }
     }
 
@@ -245,6 +318,27 @@ mod tests {
         assert_eq!(
             ToolRegistry::default().register(registration),
             Err(RegistrationError::InvalidRegistration)
+        );
+    }
+
+    #[test]
+    fn mcp_header_registration_requires_exact_trusted_allowlist() {
+        let contract = ToolContract::from_json(br#"{"id":"server/tool","name":"Tool","source_type":"MCP","source_id":"target","contract_version":"1","owner":"host","input_schema":{"type":"object","properties":{"region":{"type":"string","x-mcp-header":"Region"}}},"structural_extensions":{"mcp_server_id":"server","routing_headers":[["/region","Mcp-Param-Region"]]}}"#).unwrap();
+        let registration =
+            ToolRegistration::allowlist_only(contract, HashSet::from(["alice".to_owned()]));
+        assert_eq!(
+            ToolRegistry::default().register(registration.clone()),
+            Err(RegistrationError::InvalidRegistration)
+        );
+        assert_eq!(
+            ToolRegistry::default().register_mcp(registration.clone(), &HashSet::new()),
+            Err(RegistrationError::InvalidRegistration)
+        );
+        let allowed = HashSet::from([("/region".to_owned(), "Mcp-Param-Region".to_owned())]);
+        assert!(
+            ToolRegistry::default()
+                .register_mcp(registration, &allowed)
+                .is_ok()
         );
     }
 

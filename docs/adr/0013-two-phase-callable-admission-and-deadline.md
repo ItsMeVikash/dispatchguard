@@ -6,7 +6,7 @@
 
 ## Context
 
-PRD §7 orders policy before admission and requires final authorization, durable `DISPATCHING`, and permit issuance inside the Rust core. PRD §14.3 assigns asyncio deadlines, cancellation, and waiting to Python. The current native `prepare()` combines policy evaluation with journal commit, while the callable runs through an unbounded default executor. This prevents safe queueing between policy and dispatch. The [locked decisions](grill-qa.md) require a bounded, thread-safe per-runtime scheduler and an unbypassable core admission check.
+PRD §7 orders policy before admission and requires final authorization, durable `DISPATCHING`, and permit issuance inside the Rust core. PRD §14.3 assigns asyncio deadlines, cancellation, and waiting to Python. The current native `prepare()` combines policy evaluation with journal commit, while the callable runs through an unbounded default executor. This prevents safe queueing between policy and dispatch. The [locked decisions](../../openspec/changes/archive/2026-12-22-python-callable-execution-limits/grill-qa.md) require a bounded, thread-safe per-runtime scheduler and an unbypassable core admission check.
 
 ## Decision
 

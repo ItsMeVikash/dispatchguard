@@ -157,17 +157,22 @@ impl ExecutionState {
                 Self::UnknownAfterDispatch,
                 Self::CancelledAfterDispatch,
             ],
-            Self::UnknownAfterDispatch | Self::CancelledAfterDispatch => &[
+            Self::UnknownAfterDispatch => &[
+                Self::Dispatching,
                 Self::ResolvedApplied,
                 Self::ResolvedNotApplied,
                 Self::ResolvedAbandoned,
             ],
+            Self::CancelledAfterDispatch => &[
+                Self::ResolvedApplied,
+                Self::ResolvedNotApplied,
+                Self::ResolvedAbandoned,
+            ],
+            Self::FailedPreDispatch | Self::FailedReported => &[Self::Dispatching],
             Self::RejectedInvalid
             | Self::Denied
             | Self::ApprovalExpired
             | Self::Succeeded
-            | Self::FailedPreDispatch
-            | Self::FailedReported
             | Self::CancelledPreDispatch
             | Self::ResolvedApplied
             | Self::ResolvedNotApplied
@@ -265,7 +270,9 @@ mod tests {
             S::AwaitingApproval.transition(S::CancelledPreDispatch),
             Ok(S::CancelledPreDispatch)
         );
-        assert!(S::FailedPreDispatch.transition(S::Dispatching).is_err());
+        // A new attempt may follow a core-authorized retry. The runtime, not
+        // this state table, checks the retry's identity and evidence.
+        assert!(S::FailedPreDispatch.transition(S::Dispatching).is_ok());
         assert!(S::CancelledPreDispatch.transition(S::Dispatching).is_err());
         assert!(S::Dispatching.transition(S::CancelledPreDispatch).is_err());
         assert!(S::Dispatching.transition(S::CancelledAfterDispatch).is_ok());

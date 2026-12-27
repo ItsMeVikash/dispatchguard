@@ -23,6 +23,8 @@ For the walking skeleton, the legal transitions are:
 
 All other transitions return a typed error. Restart maps unfinished `DISPATCHING` to `UNKNOWN_AFTER_DISPATCH`. A reported failure with unknown effect keeps `FAILED_REPORTED` as its terminal state while its separate unresolved-action record requires resolution.
 
+ADR-0016 extends this walking-skeleton table for MCP attempt-scoped retries. A core-authorized new attempt of the same invocation may move from `FAILED_PRE_DISPATCH`, `FAILED_REPORTED`, or `UNKNOWN_AFTER_DISPATCH` to a new durable `DISPATCHING` attempt. The transition table alone grants no retry authority; the core also checks the prior evidence, exact arguments and key, policy, guard, deadline, provider window, and attempt cap. New invocations remain blocked by an unresolved effectful action.
+
 ## Alternatives Considered
 
 ### State changes in each adapter

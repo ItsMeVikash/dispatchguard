@@ -1,0 +1,41 @@
+name: fault-campaign
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  full-fault-campaign:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test all journal kill checkpoints and injected failures
+        run: cargo test -p dispatchguard-core --features fault-injection --test kill_recovery
+      - name: Build feature-gated FFI wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          command: build
+          args: --release --features fault-injection --out dist-fault
+          manylinux: auto
+      - name: Run 10,000-case FFI panic campaign
+        shell: bash
+        run: |
+          python -m venv fault-test
+          fault-test/bin/python -m pip install pytest
+          fault-test/bin/python -m pip install dist-fault/*.whl
+          DG_FULL_FAULT_CAMPAIGN=1 fault-test/bin/python -m pytest tests/ffi/test_panic_campaign.py -q
+      - name: Install bounded coverage-guided fuzz runner
+        run: |
+          rustup toolchain install nightly --profile minimal
+          cargo install cargo-fuzz --version 0.13.2 --locked
+      - name: Run four 10,000-case fuzz targets
+        shell: bash
+        run: |
+          for target in strict_json canonical_json contract_hashes schema_admission; do
+            cargo +nightly fuzz run "$target" -- -runs=10000 -seed=20261223
+          done

@@ -13,7 +13,8 @@ The workspace is pinned to Rust 1.100 as the initial toolchain floor. Dependency
 | `zeroize` | Clearing key material in Rust memory | Apache-2.0 OR MIT |
 | `base64` | Strict, unpadded base64url approval token wire format; only `std` enabled | MIT OR Apache-2.0 |
 | `getrandom` | Cryptographic approval nonce generation | MIT OR Apache-2.0 |
-| `uuid` | Invocation identifiers | Apache-2.0 OR MIT |
+| `chacha20poly1305` | XChaCha20-Poly1305 encryption for the durable redacted audit spool | Apache-2.0 OR MIT |
+| `uuid` | Invocation identifiers and strict host audit-acknowledgment ID parsing in the binding | Apache-2.0 OR MIT |
 | `pyo3` | Thin native Python binding with `abi3-py311` | MIT OR Apache-2.0 |
 | `proptest` (test only) | Input and state property tests | MIT OR Apache-2.0 |
 | `tempfile` (test only) | Isolated SQLite journal tests | MIT OR Apache-2.0 |
@@ -26,4 +27,8 @@ For FR-005, cached `cargo info --offline` metadata selected `base64` 0.23.1 (Rus
 
 Python 3.11 is the package minimum established by [ADR-0007](adr/0007-python-and-rust-version-policy.md) from the official MCP SDK metadata. The first claimed wheel targets are in [ADR-0008](adr/0008-first-wheel-matrix.md); a platform is supported only after CI build, clean-install, and FFI integration evidence.
 
-The build backend is maturin 1.16 or newer within major version 1; 1.16.0 was the current PyPI release checked on 2026-12-17. The MCP SDK is not yet a runtime dependency because this slice has no MCP adapter; before that adapter is added, verify and declare the exact compatible `mcp>=2,<3` range. The initial wheel targets are Linux x86_64 manylinux, macOS arm64, and Windows x86_64; their CI build, clean-install, and FFI results are recorded in [validation.md](validation.md).
+The build backend is maturin 1.16 or newer within major version 1; 1.16.0 was the current PyPI release checked on 2026-12-17. The initial wheel targets are Linux x86_64 manylinux, macOS arm64, and Windows x86_64; their CI build, clean-install, and FFI results are recorded in [validation.md](validation.md).
+
+For the MCP adapter, the optional `mcp>=2.0.0,<2.5` dependency is bounded to the official Python SDK v2 releases checked on 2026-12-23. Release 2.0.0 requires Python >=3.10; release 2.4.0 requires Python >=3.11, matching this package's Python 3.11 floor. Both report MIT licensing. Isolated Python 3.11 resolution and the eight public-transport probes in `tests/conformance/test_mcp_sdk_probe.py` passed with both exact releases. The probes cover request gating, same-origin and cross-origin redirect rejection, explicit proxy selection with environment proxy disabled, a streamed wire cap, observable pre-/post-response-byte transport failures, and `server/discover` negotiation with legacy `initialize` fallback. The adapter will expose a trusted strict mode that denies legacy fallback; the SDK's default `auto` mode permits it. These probes establish a usable SDK hook, not the finished adapter's correctness. The two resolved dependency sets report permissive MIT, BSD, Apache-2.0, MIT-0, and PSF licenses; no copyleft dependency was observed. The upper bound excludes untested SDK minor releases until their transport behavior is checked.
+
+For audit encryption, `chacha20poly1305` 0.11.0 was selected after checking its published Rust 1.85 floor, Apache-2.0 OR MIT license, and XChaCha20-Poly1305 support. Its six newly locked crates compile with the current Rust 1.100.1 toolchain, and `cargo deny --offline check licenses` passes. The core uses it for the encrypted audit spool. The binding also declares the already locked `uuid` crate to reject malformed host audit acknowledgment IDs before any SQLite call.

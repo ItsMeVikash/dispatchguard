@@ -11,11 +11,26 @@ from ._native import (
     PanicContainedError,
     UnknownOutcomeError,
 )
+from .context import (
+    AuditDelivery,
+    AuditHealth,
+    HostContext,
+    McpContractPin,
+    McpDriftDiff,
+    McpServerConfig,
+    McpToolPolicy,
+)
 from .contract import ContractHashes, Idempotency, RetryPolicy, ToolContract
-from .runtime import ApprovalRequest, HostContext, InvocationResult, Runtime
+from .runtime import (
+    ApprovalRequest,
+    InvocationResult,
+    Runtime,
+)
 
 __all__ = [
     "ApprovalRequest",
+    "AuditDelivery",
+    "AuditHealth",
     "ContractHashes",
     "DispatchDeniedError",
     "DispatchGuardError",
@@ -27,6 +42,10 @@ __all__ = [
     "InvalidPermitError",
     "InvocationResult",
     "JournalUnavailableError",
+    "McpContractPin",
+    "McpDriftDiff",
+    "McpServerConfig",
+    "McpToolPolicy",
     "PanicContainedError",
     "RetryPolicy",
     "Runtime",

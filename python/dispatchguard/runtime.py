@@ -5,28 +5,36 @@ from __future__ import annotations
 import asyncio
 import inspect
 import json
+import secrets
 import time
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from threading import Lock
 from typing import Any, cast
 
 from . import _native
 from ._output import normalize
 from ._scheduling import Admission, BoundedPreflight, wait_future
 from .adapters.callable import call
-from .contract import DEFAULT_SCOPE_IDENTIFIER, ContractHashes, ToolContract
-
-
-@dataclass(frozen=True)
-class HostContext:
-    principal_id: str
-    agent_id: str
-    tenant_id: str
-    metadata: Mapping[str, Any] = field(default_factory=dict)
-    deadline: datetime | None = None
+from .context import (
+    AuditDelivery,
+    AuditHealth,
+    HostContext,
+    McpContractPin,
+    McpDriftDiff,
+    McpServerConfig,
+    McpToolPolicy,
+)
+from .contract import (
+    DEFAULT_SCOPE_IDENTIFIER,
+    ContractHashes,
+    Idempotency,
+    RetryPolicy,
+    ToolContract,
+)
 
 
 @dataclass(frozen=True)
@@ -63,6 +71,18 @@ class InvocationResult:
 class _Registered:
     target: Callable[..., Any]
     scope_key: Callable[[dict[str, Any]], str] | None
+
+
+@dataclass
+class _McpServer:
+    config: McpServerConfig
+    credentials: BoundedPreflight
+    cached_until: float = 0.0
+    protocol_version: str | None = None
+    discovered_names: frozenset[str] = frozenset()
+    tool_headers: dict[str, tuple[tuple[str, str], ...]] | None = None
+    tool_definitions: dict[str, bytes] | None = None
+    refresh_lock: Lock = field(default_factory=Lock)
 
 
 def _result(native: Any, value: Any | None) -> InvocationResult:
@@ -124,6 +144,9 @@ class Runtime:
             approval_ttl_secs, global_active_limit, per_tool_active_limit,
         )
         self._tools: dict[str, _Registered] = {}
+        self._mcp_servers: dict[str, _McpServer] = {}
+        self._mcp_tools: dict[str, _McpServer] = {}
+        self._mcp_pins: dict[str, McpContractPin] = {}
         self._pending_tools: dict[str, str] = {}
 
     @classmethod
@@ -131,6 +154,266 @@ class Runtime:
                    allowed_resolvers: set[str], approval_ttl_secs: int = 300, **limits: int) -> Runtime:
         return await asyncio.to_thread(cls, journal_path, key_id, key_path,
                                        allowed_resolvers, approval_ttl_secs, **limits)
+
+    async def drain_audit(self, tenant_id: str, limit: int = 100) -> tuple[AuditDelivery, ...]:
+        """Read redacted events for a trusted tenant; IDs repeat until acknowledged."""
+        rows = await asyncio.to_thread(self._native.drain_audit, tenant_id, limit)
+        return tuple(AuditDelivery(event_id, json.loads(payload)) for event_id, payload in rows)
+
+    async def ack_audit(self, tenant_id: str, event_ids: list[str]) -> int:
+        """Acknowledge only event IDs delivered to the trusted host sink."""
+        return await asyncio.to_thread(self._native.ack_audit, tenant_id, event_ids)
+
+    async def audit_health(self) -> AuditHealth:
+        return AuditHealth(*await asyncio.to_thread(self._native.audit_health))
+
+    async def _mcp_credentials(self, server: _McpServer, deadline: float | None = None) -> dict[str, str]:
+        from .adapters.mcp import McpTransportError, validate_credentials
+
+        submission = server.credentials.submit(server.config.credential_provider)
+        if submission is None:
+            raise McpTransportError("CREDENTIAL_OVERLOADED")
+        budget = server.config.credential_timeout_ms / 1000
+        if deadline is not None:
+            budget = min(budget, self._remaining(deadline))
+        try:
+            supplied = await wait_future(submission, budget)
+            return validate_credentials(supplied)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 - provider may include credentials in its error
+            raise McpTransportError("CREDENTIAL_UNAVAILABLE") from None
+
+    @staticmethod
+    def _mcp_definition(tool: Any) -> bytes:
+        data = tool.model_dump(by_alias=True, exclude_none=True)
+        definition = {
+            "name": data["name"], "input_schema": data["inputSchema"],
+            "output_schema": data.get("outputSchema"),
+            "description": data.get("description"), "title": data.get("title"),
+            "annotations": data.get("annotations"),
+        }
+        return json.dumps(definition, ensure_ascii=False, allow_nan=False,
+                          separators=(",", ":")).encode()
+
+    @staticmethod
+    def _mcp_header_declarations(schema: Any) -> tuple[tuple[str, str], ...]:
+        declarations: list[tuple[str, str]] = []
+
+        def walk(node: Any, path: str) -> None:
+            if not isinstance(node, dict):
+                return
+            suffix = node.get("x-mcp-header")
+            if isinstance(suffix, str):
+                declarations.append((path, "Mcp-Param-" + suffix))
+            properties = node.get("properties")
+            if isinstance(properties, dict):
+                for name, child in properties.items():
+                    escaped = str(name).replace("~", "~0").replace("/", "~1")
+                    walk(child, path + "/" + escaped)
+
+        walk(schema, "")
+        return tuple(declarations)
+
+    @staticmethod
+    def _mcp_mirrored_headers(arguments: dict[str, Any],
+                              declarations: tuple[tuple[str, str], ...]) -> dict[str, str]:
+        headers: dict[str, str] = {}
+        for pointer, name in declarations:
+            value: Any = arguments
+            for segment in pointer.split("/")[1:]:
+                decoded = segment.replace("~1", "/").replace("~0", "~")
+                if not isinstance(value, dict) or decoded not in value:
+                    value = None
+                    break
+                value = value[decoded]
+            if value is None:
+                continue
+            if isinstance(value, bool):
+                headers[name] = "true" if value else "false"
+            elif isinstance(value, (str, int)):
+                headers[name] = str(value)
+        return headers
+
+    @staticmethod
+    def _mcp_trusted_config(config: McpServerConfig, policy: McpToolPolicy) -> bytes:
+        value = {
+            "server_id": config.server_id,
+            "target_identifier": config.target_identifier,
+            "owner": config.owner,
+            "contract_version": config.contract_version,
+            "effect": policy.effect,
+            "failure_semantics": policy.failure_semantics,
+            "idempotency": asdict(policy.idempotency),
+            "retry_policy": asdict(policy.retry_policy),
+            "max_execution_time_ms": policy.max_execution_time_ms,
+            "max_output_bytes": policy.max_output_bytes,
+            "scope_key_fn_identifier": DEFAULT_SCOPE_IDENTIFIER,
+            "allowed_headers": sorted(config.allowed_headers),
+        }
+        return json.dumps(value, ensure_ascii=False, allow_nan=False,
+                          separators=(",", ":")).encode()
+
+    @staticmethod
+    def _mcp_policy_bridge(config: McpServerConfig, encoded: dict[str, Any]
+                           ) -> Callable[[str, str], str] | None:
+        callback = config.policy
+        if callback is None:
+            return None
+        fields = dict(encoded)
+        fields["idempotency"] = Idempotency(**fields["idempotency"])
+        fields["retry_policy"] = RetryPolicy(**fields["retry_policy"])
+        contract = ToolContract(**fields)
+
+        def bridge(context_json: str, arguments_json: str) -> str:
+            data: dict[str, Any] = json.loads(context_json)
+            trusted = HostContext(data["principal_id"], data["agent_id"],
+                                  data["tenant_id"], data["metadata"],
+                                  intent_id=data.get("intent_id"),
+                                  session_id=data.get("session_id"))
+            validated: dict[str, Any] = json.loads(arguments_json)
+            return callback(trusted, contract, validated, trusted.metadata)
+
+        return bridge
+
+    async def register_mcp_server(self, config: McpServerConfig) -> tuple[str, ...]:
+        """Discover tools from one trusted server; each needs an initial review pin."""
+        from .adapters.mcp import McpTransportError, validate_endpoint
+
+        if not isinstance(config, McpServerConfig):
+            raise _invalid_contract()
+        for value in (config.server_id, config.tenant_id, config.target_identifier,
+                      config.owner, config.contract_version):
+            if not value or not value.strip():
+                raise _invalid_contract()
+        if "/" in config.server_id or not config.allowed_principals or not config.allowed_reviewers:
+            raise _invalid_contract()
+        if not callable(config.credential_provider) or config.server_id in self._mcp_servers:
+            raise _invalid_contract()
+        if ((config.policy is None and config.policy_version is not None) or
+                (config.policy is not None and
+                 (not callable(config.policy) or not config.policy_version)) or
+                not 1 <= config.policy_timeout_ms <= 60_000 or
+                not 1 <= config.policy_workers <= 64 or
+                any(not approver.strip() for approver in config.allowed_approvers)):
+            raise _invalid_contract()
+        try:
+            validate_endpoint(config.endpoint)
+            if not 1 <= config.discovery_cache_ms <= 3_600_000:
+                raise McpTransportError("INVALID_CACHE_LIMIT")
+            scheduler = BoundedPreflight(config.credential_workers, config.credential_waiting)
+        except (McpTransportError, ValueError):
+            raise _invalid_contract() from None
+        server = _McpServer(config, scheduler)
+        try:
+            discovered = await self._refresh_mcp_server(server)
+        except asyncio.CancelledError:
+            raise
+        except BaseException:  # noqa: BLE001 - SDK failures may include untrusted text
+            raise _invalid_contract() from None
+        self._mcp_servers[config.server_id] = server
+        return discovered
+
+    async def _refresh_mcp_server(self, server: _McpServer, *,
+                                  skip_if_fresh: bool = False) -> tuple[str, ...]:
+        acquisition = asyncio.create_task(asyncio.to_thread(server.refresh_lock.acquire))
+        try:
+            await asyncio.shield(acquisition)
+        except asyncio.CancelledError:
+            await self._settle(acquisition)
+            server.refresh_lock.release()
+            raise
+        try:
+            if skip_if_fresh and time.monotonic() < server.cached_until:
+                return tuple(server.config.server_id + "/" + name
+                             for name in sorted(server.discovered_names))
+            return await self._refresh_mcp_server_locked(server)
+        finally:
+            server.refresh_lock.release()
+
+    async def _refresh_mcp_server_locked(self, server: _McpServer) -> tuple[str, ...]:
+        from .adapters.mcp import McpTransportError, sdk_client
+
+        config = server.config
+        credentials = await self._mcp_credentials(server)
+        async with sdk_client(config.endpoint, credentials, config.wire_response_bytes,
+                              allow_legacy=config.allow_legacy, proxy_url=config.proxy_url,
+                              test_loopback=False) as (client, guard):
+            listing = await client.list_tools(cache_mode="refresh")
+            if guard.blocked_reason is not None:
+                raise McpTransportError(guard.blocked_reason)
+            version = str(client.protocol_version)
+        ids: list[str] = []
+        names: set[str] = set()
+        for tool in listing.tools:
+            name: str = tool.name
+            if name in names:
+                raise _invalid_contract()
+            names.add(name)
+        pins: dict[str, McpContractPin] = {}
+        headers_by_name: dict[str, tuple[tuple[str, str], ...]] = {}
+        definitions_by_name: dict[str, bytes] = {}
+        for tool in listing.tools:
+            name = tool.name
+            policy = config.tool_policies.get(name, McpToolPolicy())
+            definition = self._mcp_definition(tool)
+            definitions_by_name[name] = definition
+            header_declarations = self._mcp_header_declarations(
+                tool.model_dump(by_alias=True, exclude_none=True).get("inputSchema"))
+            trusted = self._mcp_trusted_config(config, policy)
+            encoded = await asyncio.to_thread(self._native.make_mcp_contract, definition, trusted)
+            contract: dict[str, Any] = json.loads(encoded)
+            tool_id: str = contract["id"]
+            operation = (self._native.replace_mcp_contract if tool_id in self._mcp_tools
+                         else self._native.register_mcp_contract)
+            bridge = self._mcp_policy_bridge(config, contract)
+            hashes = await asyncio.to_thread(operation, encoded,
+                sorted(config.allowed_principals), sorted(config.allowed_headers),
+                bridge, config.policy_version,
+                [(config.tenant_id, sorted(config.allowed_approvers))]
+                if config.allowed_approvers else None,
+                config.policy_timeout_ms, config.policy_workers)
+            await asyncio.to_thread(self._native.configure_mcp_review, config.tenant_id,
+                tool_id, sorted(config.allowed_reviewers), config.structural_drift_policy,
+                config.semantic_drift_policy, config.development_profile)
+            await asyncio.to_thread(self._native.set_mcp_protocol_version,
+                                    config.tenant_id, tool_id, version)
+            pin = McpContractPin(*hashes, config.contract_version)
+            await asyncio.to_thread(self._native.observe_mcp_contract,
+                                    config.tenant_id, tool_id, pin.as_tuple())
+            pins[tool_id] = pin
+            headers_by_name[name] = header_declarations
+            ids.append(tool_id)
+        for tool_id, pin in pins.items():
+            self._mcp_tools[tool_id] = server
+            self._mcp_pins[tool_id] = pin
+        server.protocol_version = version
+        server.discovered_names = frozenset(names)
+        server.tool_headers = headers_by_name
+        server.tool_definitions = definitions_by_name
+        observed_ttl = getattr(listing, "ttl_ms", None)
+        ttl_ms = (min(config.discovery_cache_ms, observed_ttl)
+                  if isinstance(observed_ttl, int) and observed_ttl >= 0
+                  else config.discovery_cache_ms)
+        server.cached_until = time.monotonic() + ttl_ms / 1000
+        return tuple(ids)
+
+    async def diff(self, tool_id: str, tenant_id: str) -> McpDriftDiff | None:
+        raw = await asyncio.to_thread(self._native.diff_mcp_contract, tenant_id, tool_id)
+        if raw is None:
+            return None
+        return McpDriftDiff(*raw[:5], McpContractPin(*raw[5]), McpContractPin(*raw[6]))
+
+    def observed_mcp_pin(self, tool_id: str) -> McpContractPin | None:
+        """Return the exact observed hashes for a trusted host review UI."""
+        return self._mcp_pins.get(tool_id)
+
+    async def review(self, tool_id: str, reviewer: HostContext,
+                     expected: McpContractPin | None,
+                     observed: McpContractPin) -> bool:
+        return await asyncio.to_thread(self._native.review_mcp_contract,
+            reviewer.tenant_id, tool_id, reviewer.principal_id,
+            expected.as_tuple() if expected is not None else None, observed.as_tuple())
 
     def register(self, contract: ToolContract, target: Callable[..., Any], *,
                  allowed_principals: set[str],
@@ -156,7 +439,9 @@ class Runtime:
             def bridge(context_json: str, arguments_json: str) -> str:
                 data: dict[str, Any] = json.loads(context_json)
                 trusted = HostContext(data["principal_id"], data["agent_id"],
-                                      data["tenant_id"], data["metadata"])
+                                      data["tenant_id"], data["metadata"],
+                                      intent_id=data.get("intent_id"),
+                                      session_id=data.get("session_id"))
                 validated: dict[str, Any] = json.loads(arguments_json)
                 return policy(trusted, contract, validated, trusted.metadata)
         try:
@@ -265,12 +550,137 @@ class Runtime:
                 return "UNKNOWN_AFTER_DISPATCH", None
         return "SUCCEEDED", value
 
+    async def _mcp_attempt(self, permit: Any, server: _McpServer,
+                           tool_id: str, arguments: dict[str, Any],
+                           credentials: Mapping[str, str], deadline: float,
+                           delivery_key: str | None) -> tuple[str, int | None, int | None, Any | None]:
+        from .adapters.mcp import sdk_client, verified_protocol_code
+
+        policy = server.config.tool_policies.get(tool_id.split("/", 1)[1], McpToolPolicy())
+        sent = dict(arguments)
+        meta: dict[str, Any] | None = None
+        mode = policy.idempotency.mode
+        parameter = policy.idempotency.parameter
+        if delivery_key is not None and parameter is not None:
+            if mode == "ARGUMENT":
+                sent[parameter] = delivery_key
+            elif mode == "META":
+                meta = {parameter: delivery_key}
+        guard: Any | None = None
+        try:
+            async with sdk_client(server.config.endpoint, credentials,
+                                  server.config.wire_response_bytes,
+                                  allow_legacy=server.config.allow_legacy,
+                                  proxy_url=server.config.proxy_url,
+                                  test_loopback=False) as (client, guard):
+                listing = await client.list_tools(cache_mode="refresh")
+                name = tool_id.split("/", 1)[1]
+                expected = (server.tool_definitions or {}).get(name)
+                observed = next((self._mcp_definition(tool) for tool in listing.tools
+                                 if tool.name == name), None)
+                if expected is None or observed != expected:
+                    return "PROVEN_LOCAL_BEFORE_WRITE", None, None, None
+                if guard.blocked_reason is not None:
+                    return "PROVEN_LOCAL_BEFORE_WRITE", None, None, None
+                guard.permit_armed = True
+                if server.tool_headers is not None:
+                    declarations = server.tool_headers.get(tool_id.split("/", 1)[1], ())
+                    guard.mirrored_headers = self._mcp_mirrored_headers(sent, declarations)
+                if delivery_key is not None and parameter is not None and mode == "HEADER":
+                    guard.delivery_header = (parameter, delivery_key)
+                # The high-level Client.call_tool drives input-required rounds
+                # automatically. v1 must inspect the first leg and refuse it.
+                result = await client.session.call_tool(name, sent,
+                    read_timeout_seconds=self._remaining(deadline), meta=meta,
+                    allow_input_required=True)
+                if guard.blocked_reason is not None:
+                    return "TRANSPORT_INTERRUPTED", None, None, None
+                if getattr(result, "result_type", None) == "input_required":
+                    return "UNEXPECTED_INPUT_REQUIRED", None, None, None
+                if getattr(result, "result_type", None) != "complete":
+                    return "UNLISTED_PROTOCOL_ERROR", None, None, None
+                if result.is_error:
+                    return "TOOL_ERROR", None, None, None
+                return "TOOL_SUCCESS", None, None, result.model_dump(by_alias=True, exclude_none=True)
+        except asyncio.CancelledError:
+            raise
+        except BaseException as error:  # noqa: BLE001 - SDK exceptions can contain untrusted remote text
+            if guard is None or not guard.tool_request_seen:
+                return "PROVEN_LOCAL_BEFORE_WRITE", None, None, None
+            if guard.wire_limit_exceeded:
+                return "INCOMPLETE_WIRE_LIMIT", None, None, None
+            if guard.tool_http_status is not None:
+                status = guard.tool_http_status
+                code = verified_protocol_code(error)
+                if status in {401, 403} or (status < 500 and code in {-32020, -32601}):
+                    return "VERIFIED_SERVER_REJECTION", status, code, None
+                return "HTTP_STATUS", status, None, None
+            return "TRANSPORT_INTERRUPTED", None, None, None
+
+    async def _finish_mcp(self, permit: Any, evidence: str,
+                          status: int | None = None,
+                          protocol_code: int | None = None,
+                          withheld_reason: str | None = None) -> Any:
+        task = asyncio.create_task(asyncio.to_thread(self._native.finalize_mcp,
+            permit, evidence, status, protocol_code,
+            withheld_reason is not None, withheld_reason))
+        return await self._settle(task)
+
+    async def _mcp_retry_once(self, previous: Any, prior_result: Any,
+                              server: _McpServer, tool_id: str,
+                              arguments: dict[str, Any], encoded: bytes,
+                              scope: str, context: HostContext, metadata: bytes,
+                              credentials: Mapping[str, str], deadline: float,
+                              output_bytes: int) -> tuple[InvocationResult, bool]:
+        if prior_result.retry_decision != "ALLOW_RETRY" or self._remaining(deadline) <= 0:
+            return _result(prior_result, None), False
+        delay = min(secrets.randbelow(51) / 1000, self._remaining(deadline) / 2)
+        if delay > 0:
+            try:
+                await asyncio.sleep(delay)
+            except asyncio.CancelledError:
+                return _result(prior_result, None), False
+        try:
+            retry = await asyncio.to_thread(self._native.authorize_mcp_retry, previous,
+                encoded, scope, context.principal_id, context.agent_id, context.tenant_id,
+                metadata, context.intent_id, context.session_id)
+        except Exception:  # noqa: BLE001 - no retry permit means no new network write
+            return _result(prior_result, None), False
+        delivery_key = await asyncio.to_thread(self._native.mcp_delivery_key, retry)
+        await asyncio.to_thread(self._native.consume, retry)
+        attempt = asyncio.create_task(self._mcp_attempt(retry, server, tool_id, arguments,
+            credentials, deadline, delivery_key))
+        try:
+            evidence, status, protocol_code, value = await asyncio.wait_for(asyncio.shield(attempt),
+                                                               self._remaining(deadline))
+        except (TimeoutError, asyncio.CancelledError) as error:
+            attempt.add_done_callback(lambda _finished: self._admission.release(tool_id))
+            kind = "CALLER_TIMEOUT" if isinstance(error, TimeoutError) else "CALLER_CANCELLED"
+            result = await self._finish_mcp(retry, kind)
+            return _result(result, None), True
+        if evidence == "TOOL_SUCCESS":
+            loop = asyncio.get_running_loop()
+            normalized_future = loop.run_in_executor(self._output_workers, normalize, value, output_bytes)
+            try:
+                normalized, reason = await asyncio.wait_for(asyncio.shield(normalized_future),
+                                                                self._remaining(deadline))
+            except (TimeoutError, asyncio.CancelledError):
+                normalized, reason = None, "OUTPUT_NORMALIZATION_TIMEOUT"
+            result = await self._finish_mcp(retry, evidence, withheld_reason=reason)
+            return _result(result, normalized), False
+        result = await self._finish_mcp(retry, evidence, status, protocol_code)
+        return _result(result, None), False
+
     async def _run(self, tool_id: str, arguments: dict[str, Any], context: HostContext,
-                   invocation_id: str | None = None, token: str | None = None) -> InvocationResult:
-        entry = time.monotonic()
+                   invocation_id: str | None = None, token: str | None = None,
+                   entry: float | None = None,
+                   initial_deadline: float | None = None) -> InvocationResult:
+        if entry is None:
+            entry = time.monotonic()
         if not isinstance(arguments, dict):
             raise _invalid()
-        deadline = self._deadline(context, None, entry)
+        deadline = (initial_deadline if initial_deadline is not None
+                    else self._deadline(context, None, entry))
         if self._remaining(deadline) == 0:
             return await self._stop(tool_id, context, "DEADLINE_EXCEEDED")
 
@@ -301,10 +711,12 @@ class Runtime:
                 return await self._stop(tool_id, context, "CANCELLED_PRE_DISPATCH")
             if contract_output is not None:
                 output_bytes = min(output_bytes, contract_output)
-        deadline = min(deadline, self._deadline(context, contract_ms, entry))
+        if contract_ms is not None:
+            deadline = min(deadline, entry + contract_ms / 1000)
         if self._remaining(deadline) == 0:
             return await self._stop(tool_id, context, "DEADLINE_EXCEEDED")
         registered = self._tools.get(tool_id)
+        mcp_server = self._mcp_tools.get(tool_id)
 
         def preflight_job() -> tuple[Any, str]:
             if invocation_id is None:
@@ -312,19 +724,23 @@ class Runtime:
                     context.principal_id, context.agent_id, context.tenant_id)
                 if validation is not None:
                     return validation, ""
-            if registered is None:
+            if registered is None and mcp_server is None:
                 if invocation_id is None:
                     raise RuntimeError("native and Python tool registries differ")
                 decision = self._native.preflight_resume(invocation_id, token or "", encoded, "",
-                    context.principal_id, context.agent_id, context.tenant_id, metadata)
+                    context.principal_id, context.agent_id, context.tenant_id, metadata,
+                    context.intent_id, context.session_id)
                 return decision, ""
-            scope = self._scope(registered, json.loads(encoded), context)
+            scope = (self._scope(registered, json.loads(encoded), context)
+                     if registered is not None else "default-principal\x00" + context.principal_id)
             if invocation_id is None:
                 decision = self._native.preflight(tool_id, encoded, scope,
-                    context.principal_id, context.agent_id, context.tenant_id, metadata)
+                    context.principal_id, context.agent_id, context.tenant_id, metadata,
+                    context.intent_id, context.session_id)
             else:
                 decision = self._native.preflight_resume(invocation_id, token or "", encoded, scope,
-                    context.principal_id, context.agent_id, context.tenant_id, metadata)
+                    context.principal_id, context.agent_id, context.tenant_id, metadata,
+                    context.intent_id, context.session_id)
             return decision, scope
 
         submission = self._preflight.submit(preflight_job)
@@ -365,9 +781,18 @@ class Runtime:
                 return await self._stop(tool_id, context, stop_reason, preflight)
             if lease is None:
                 return await self._stop(tool_id, context, "OVERLOADED", preflight)
+            credentials: dict[str, str] | None = None
+            if mcp_server is not None:
+                try:
+                    credentials = await self._mcp_credentials(mcp_server, deadline)
+                except asyncio.CancelledError:
+                    return await self._stop(tool_id, context, "CANCELLED_PRE_DISPATCH", preflight)
+                except Exception:  # noqa: BLE001 - credential provider errors are redacted
+                    return await self._stop(tool_id, context, "CREDENTIAL_UNAVAILABLE", preflight)
             final = asyncio.create_task(asyncio.to_thread(self._native.finish_preflight,
                 preflight, lease, encoded, scope, context.principal_id, context.agent_id,
-                context.tenant_id, int(self._remaining(deadline) * 1000), metadata, token))
+                context.tenant_id, int(self._remaining(deadline) * 1000), metadata, token,
+                context.intent_id, context.session_id))
             interrupted: str | None = None
             try:
                 decision = await asyncio.wait_for(asyncio.shield(final), self._remaining(deadline))
@@ -393,16 +818,49 @@ class Runtime:
                 interrupted = "CANCELLED_AFTER_DISPATCH"
                 await self._settle(consumption)
             if interrupted is not None or self._remaining(deadline) == 0:
-                native = await self._finish(permit, interrupted or "UNKNOWN_AFTER_DISPATCH")
+                if mcp_server is not None:
+                    evidence = "CALLER_CANCELLED" if interrupted == "CANCELLED_AFTER_DISPATCH" else "CALLER_TIMEOUT"
+                    native = await self._finish_mcp(permit, evidence)
+                else:
+                    native = await self._finish(permit, interrupted or "UNKNOWN_AFTER_DISPATCH")
                 return _result(native, None)
-            operation = asyncio.create_task(self._execute(permit, cast(_Registered, registered), json.loads(encoded)))
+            delivery_key = (await asyncio.to_thread(self._native.mcp_delivery_key, permit)
+                            if mcp_server is not None else None)
+            operation: asyncio.Task[Any]
+            if mcp_server is not None:
+                operation = asyncio.create_task(self._mcp_attempt(permit, mcp_server, tool_id,
+                    json.loads(encoded), cast(dict[str, str], credentials), deadline, delivery_key))
+            else:
+                operation = asyncio.create_task(self._execute(permit, cast(_Registered, registered), json.loads(encoded)))
             try:
-                state, value = await asyncio.wait_for(asyncio.shield(operation), self._remaining(deadline))
+                outcome = await asyncio.wait_for(asyncio.shield(operation), self._remaining(deadline))
             except (TimeoutError, asyncio.CancelledError) as error:
                 release_later = True
                 operation.add_done_callback(lambda _finished: self._admission.release(tool_id))
-                native = await self._finish(permit, "UNKNOWN_AFTER_DISPATCH" if isinstance(error, asyncio.TimeoutError) else "CANCELLED_AFTER_DISPATCH")
+                if mcp_server is not None:
+                    evidence = "CALLER_TIMEOUT" if isinstance(error, asyncio.TimeoutError) else "CALLER_CANCELLED"
+                    native = await self._finish_mcp(permit, evidence)
+                else:
+                    native = await self._finish(permit, "UNKNOWN_AFTER_DISPATCH" if isinstance(error, asyncio.TimeoutError) else "CANCELLED_AFTER_DISPATCH")
                 return _result(native, None)
+            if mcp_server is not None:
+                evidence, status, protocol_code, value = outcome
+                if evidence == "TOOL_SUCCESS":
+                    loop = asyncio.get_running_loop()
+                    output_future = loop.run_in_executor(self._output_workers, normalize, value, output_bytes)
+                    try:
+                        normalized, mcp_reason = await asyncio.wait_for(asyncio.shield(output_future), self._remaining(deadline))
+                    except (TimeoutError, asyncio.CancelledError):
+                        normalized, mcp_reason = None, "OUTPUT_NORMALIZATION_TIMEOUT"
+                    native = await self._finish_mcp(permit, evidence, withheld_reason=mcp_reason)
+                    return _result(native, normalized)
+                native = await self._finish_mcp(permit, evidence, status, protocol_code)
+                retried, release_later = await self._mcp_retry_once(
+                    permit, native, mcp_server, tool_id, json.loads(encoded), encoded,
+                    scope, context, metadata, cast(dict[str, str], credentials),
+                    deadline, output_bytes)
+                return retried
+            state, value = outcome
             if state != "SUCCEEDED":
                 native = await self._finish(permit, state)
                 return _result(native, None)
@@ -421,7 +879,29 @@ class Runtime:
 
     async def invoke(self, tool_id: str, arguments: dict[str, Any],
                      context: HostContext) -> InvocationResult:
-        return await self._run(tool_id, arguments, context)
+        entry = time.monotonic()
+        deadline = self._deadline(context, None, entry)
+        server = self._mcp_tools.get(tool_id)
+        if server is not None:
+            if context.tenant_id != server.config.tenant_id:
+                return await self._stop(tool_id, context, "CREDENTIAL_UNAVAILABLE")
+            destructive = (server.config.destructive_refresh and
+                server.config.tool_policies.get(tool_id.split("/", 1)[1], McpToolPolicy()).effect == "DESTRUCTIVE")
+            if time.monotonic() >= server.cached_until or destructive:
+                try:
+                    await asyncio.wait_for(
+                        self._refresh_mcp_server(server, skip_if_fresh=not destructive),
+                        self._remaining(deadline))
+                except TimeoutError:
+                    return await self._stop(tool_id, context, "DEADLINE_EXCEEDED")
+                except asyncio.CancelledError:
+                    return await self._stop(tool_id, context, "CANCELLED_PRE_DISPATCH")
+                except Exception:  # noqa: BLE001 - SDK errors may contain untrusted values
+                    return await self._stop(tool_id, context, "CREDENTIAL_UNAVAILABLE")
+            if tool_id.split("/", 1)[1] not in server.discovered_names:
+                return await self._stop(tool_id, context, "CREDENTIAL_UNAVAILABLE")
+        return await self._run(tool_id, arguments, context, entry=entry,
+                               initial_deadline=deadline)
 
     async def issue_approval(self, invocation_id: str, approver: HostContext) -> str:
         return await asyncio.to_thread(self._native.issue_approval, invocation_id,
