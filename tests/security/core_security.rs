@@ -260,6 +260,46 @@ fn post_dispatch_audit_spool_failure_preserves_execution_certainty() {
 }
 
 #[test]
+fn post_dispatch_audit_spool_failure_preserves_unknown_and_guard() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("journal.sqlite");
+    let runtime = runtime(&path);
+    let permit = runtime
+        .begin(
+            &ToolId("tool".to_owned()),
+            br#"{"value":1}"#,
+            "scope",
+            &context("alice"),
+        )
+        .unwrap();
+    runtime.consume_permit(&permit).unwrap();
+    let connection = Connection::open(&path).unwrap();
+    connection
+        .execute(
+            "INSERT INTO audit_spool(
+               event_id, tenant_id, key_id, nonce, ciphertext, encrypted_bytes
+             ) VALUES ('filler', 'tenant', 'key-1', zeroblob(24), zeroblob(1), ?1)",
+            [16 * 1024 * 1024_i64],
+        )
+        .unwrap();
+    let result = runtime
+        .finalize(&permit, ExecutionState::UnknownAfterDispatch)
+        .unwrap();
+    assert_eq!(result.state, ExecutionState::UnknownAfterDispatch);
+    assert!(result.unknown);
+    assert!(runtime.audit_health().unwrap().delivery_degraded);
+    assert!(matches!(
+        runtime.begin(
+            &ToolId("tool".to_owned()),
+            br#"{"value":2}"#,
+            "scope",
+            &context("alice"),
+        ),
+        Err(RuntimeError::UnresolvedPriorAction)
+    ));
+}
+
+#[test]
 fn mcp_dispatch_requires_exact_durable_tenant_pin() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("journal.sqlite");
