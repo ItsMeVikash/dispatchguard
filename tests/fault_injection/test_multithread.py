@@ -82,6 +82,7 @@ def test_many_threads_can_use_one_approval_only_once(tmp_path: Path) -> None:
         contract(), target, allowed_principals={"alice"},
         policy=lambda *_: "REQUIRE_APPROVAL", policy_version="v1",
         allowed_approvers={"tenant": {"ops"}},
+        policy_timeout_ms=5_000, policy_workers=32,
     )
     pending = asyncio.run(runtime.invoke("tool", {}, host()))
     assert pending.state == "AWAITING_APPROVAL" and calls == 0
@@ -97,8 +98,12 @@ def test_many_threads_can_use_one_approval_only_once(tmp_path: Path) -> None:
             for _ in range(16)
         ]
         results = [future.result(timeout=10) for future in futures]
-    assert sum(result.state == "SUCCEEDED" for result in results) == 1
-    assert all(result.state in {"SUCCEEDED", "DENIED"} for result in results)
+    assert sum(result.state == "SUCCEEDED" for result in results) == 1, [
+        (result.state, result.reason_code) for result in results
+    ]
+    assert all(result.state in {"SUCCEEDED", "DENIED"} for result in results), [
+        (result.state, result.reason_code) for result in results
+    ]
     assert calls == 1
     assert sqlite3.connect(tmp_path / "journal.sqlite").execute(
         "SELECT COUNT(*) FROM invocations").fetchone() == (1,)
