@@ -1,6 +1,6 @@
 # MCP adapter: local implementation profile
 
-The MCP adapter is under development in the `fault-ffi-mcp-adapter` OpenSpec change. It uses the official Python `mcp` SDK over a host-configured HTTPS endpoint. Each discovered tool gets a Rust-validated `ToolContract`; an authenticated reviewer must pin its three hashes before dispatch. The core writes encrypted pre-dispatch audit evidence and `DISPATCHING` before the SDK can send `tools/call`.
+The MCP adapter was implemented in the `fault-ffi-mcp-adapter` OpenSpec change. It uses the official Python `mcp` SDK over a host-configured HTTPS endpoint. Each discovered tool gets a Rust-validated `ToolContract`; an authenticated reviewer must pin its three hashes before dispatch. The core writes encrypted pre-dispatch audit evidence and `DISPATCHING` before the SDK can send `tools/call`.
 
 ## Transport evidence table
 
@@ -21,7 +21,7 @@ The first two rows require actual pre-write or server-rejection proof. Exception
 
 `McpServerConfig` supplies the endpoint, immutable server ID, tenant, credential provider, reviewer allowlist, drift policy, optional per-tool effect and retry declarations, and finite wire cap. Model arguments cannot select an endpoint, credential, approver, intent, or session. SDK redirects are refused, environment proxy settings are ignored, and an explicit proxy must be configured by the host. Loopback HTTP is available only to adapter transport tests.
 
-The default SDK `auto` mode first attempts the 2026-07-28 stateless discovery path and may fall back to the legacy `initialize` path when `allow_legacy=True`; `allow_legacy=False` requests only the modern path. The negotiated version is recorded in MCP audit events. Legacy operation still uses the same permit and evidence boundary. Local modern and legacy transport fault tests pass with MCP SDK 2.0.0 and 2.4.0. Cross-platform wheel evidence for this change is still pending.
+The default SDK `auto` mode first attempts the 2026-07-28 stateless discovery path and may fall back to the legacy `initialize` path when `allow_legacy=True`; `allow_legacy=False` requests only the modern path. The negotiated version is recorded in MCP audit events. Legacy operation still uses the same permit and evidence boundary. Local modern and legacy transport fault tests pass with MCP SDK 2.0.0 and 2.4.0. The [three-platform wheel run](https://github.com/ItsMeVikash/dispatchguard/actions/runs/52239490512) passed the full Python suite with both SDK versions on commit `863ff9a`.
 
 `Runtime.register_mcp_server` discovers tools and records observed hashes. A trusted host reads `Runtime.observed_mcp_pin(tool_id)` and calls `Runtime.review(tool_id, reviewer_context, expected_pin, observed_pin)` to create the initial durable pin or approve a later exact change. `Runtime.diff(tool_id, tenant_id)` reports a redacted structural, semantic, and local comparison. A refreshed definition that differs from its pin is denied before dispatch. Destructive tools refresh before every call; the cache also expires according to the shorter of the configured and server-advertised TTL. A server can still change its behavior after a definition check; the local pin does not attest to provider behavior.
 
@@ -29,4 +29,4 @@ The core derives a provider delivery key from trusted intent or session context 
 
 The finite wire cap measures the HTTP tool response stream; the separate model-output cap measures complete compact JSON. If the wire cap stops an incomplete response, certainty remains unknown. If a complete successful response exceeds the model cap, the result remains `SUCCEEDED` with its value withheld.
 
-This document is an implementation record, not a production-readiness claim. The OpenSpec task record and [validation record](../validation.md) identify pending cross-platform and full conformance evidence.
+This document is an implementation record, not a production-readiness claim. The archived OpenSpec task record and [validation record](../validation.md) give the cross-platform and conformance evidence.

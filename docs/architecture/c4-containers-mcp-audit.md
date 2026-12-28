@@ -1,6 +1,6 @@
-# Planned MCP and audit boundary: containers
+# MCP and audit boundary: containers
 
-This is the cross-boundary design for [ADR-0015](../adr/0015-trusted-official-sdk-mcp-transport.md), [ADR-0016](../adr/0016-core-authorized-mcp-retry-idempotency.md), [ADR-0017](../adr/0017-durable-tenant-scoped-mcp-contract-review.md), and [ADR-0018](../adr/0018-atomic-encrypted-audit-delivery.md). It is planned, not implemented.
+This is the cross-boundary design for [ADR-0015](../adr/0015-trusted-official-sdk-mcp-transport.md), [ADR-0016](../adr/0016-core-authorized-mcp-retry-idempotency.md), [ADR-0017](../adr/0017-durable-tenant-scoped-mcp-contract-review.md), and [ADR-0018](../adr/0018-atomic-encrypted-audit-delivery.md). This design is implemented in the development slice; production release gates remain open.
 
 ```mermaid
 C4Container
@@ -15,7 +15,7 @@ C4Container
     ContainerDb(journal, "Journal and encrypted audit spool", "SQLite WAL", "Attempts, pins, guard and redacted events")
   }
   Container_Ext(server, "MCP server", "HTTPS", "Remote tool provider")
-  Container_Ext(sink, "Host audit sink", "Host callback", "Acknowledges redacted events")
+  Container_Ext(sink, "Host audit sink", "Host integration", "Accepts redacted events durably")
 
   Rel(host, api, "Registers and invokes", "Python")
   Rel(api, binding, "Submits trusted context and evidence", "PyO3")
