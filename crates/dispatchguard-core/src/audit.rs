@@ -80,7 +80,7 @@ impl AuditCipher {
         }
         let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(root_key)
             .map_err(|_| AuditCryptoError::Unavailable)?;
-        mac.update(b"dispatchguard:audit-encryption:v1\0");
+        mac.update(b"dispatchguard:audit-encryption-key:v1");
         let digest = mac.finalize().into_bytes();
         let mut key = Zeroizing::new([0_u8; 32]);
         key.copy_from_slice(&digest);
@@ -138,7 +138,7 @@ fn associated_data(
     key_id: &str,
 ) -> Result<Vec<u8>, AuditCryptoError> {
     serde_json_canonicalizer::to_vec(&json!({
-        "format_version": 1,
+        "version": 1,
         "tenant_id": tenant_id.0,
         "event_id": event_id.to_string(),
         "key_id": key_id,
@@ -194,7 +194,7 @@ mod tests {
 
     use uuid::Uuid;
 
-    use super::{AuditCipher, AuditCryptoError, AuditEvent};
+    use super::{AuditCipher, AuditCryptoError, AuditEvent, associated_data};
     use crate::state::{ExecutionState, InvocationId, TenantId, ToolId};
 
     fn event() -> AuditEvent {
@@ -234,6 +234,26 @@ mod tests {
         assert_eq!(plaintext, event.redacted_jcs().unwrap());
         assert!(!plaintext.windows(13).any(|v| v == b"secret-canary"));
         assert!(!first.ciphertext.windows(11).any(|v| v == b"principal-1"));
+    }
+
+    #[test]
+    fn audit_key_and_associated_data_match_adr_0018_v1() {
+        let cipher = AuditCipher::from_root_key(&[7_u8; 32]).unwrap();
+        let derived = cipher
+            .key
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        assert_eq!(
+            derived,
+            "00aafce27d6a8d415b0ebd91aa6d13a23a84a183ed51eac71f961801a9b9e9cf"
+        );
+        let event_id = Uuid::parse_str("00000000-0000-0000-0000-000000000001").unwrap();
+        let aad = associated_data(&TenantId("tenant-1".into()), event_id, "root-1").unwrap();
+        assert_eq!(
+            aad,
+            br#"{"event_id":"00000000-0000-0000-0000-000000000001","key_id":"root-1","tenant_id":"tenant-1","version":1}"#
+        );
     }
 
     #[test]
