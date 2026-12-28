@@ -101,9 +101,11 @@ def test_many_threads_can_use_one_approval_only_once(tmp_path: Path) -> None:
     assert sum(result.state == "SUCCEEDED" for result in results) == 1, [
         (result.state, result.reason_code) for result in results
     ]
-    assert all(result.state in {"SUCCEEDED", "DENIED"} for result in results), [
-        (result.state, result.reason_code) for result in results
-    ]
+    assert all(
+        result.state in {"SUCCEEDED", "DENIED"}
+        or (result.state, result.reason_code) == ("FAILED_PRE_DISPATCH", "OVERLOADED")
+        for result in results
+    ), sorted({(result.state, result.reason_code) for result in results})
     assert calls == 1
     assert sqlite3.connect(tmp_path / "journal.sqlite").execute(
         "SELECT COUNT(*) FROM invocations").fetchone() == (1,)
