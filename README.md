@@ -4,7 +4,7 @@ DispatchGuard is an embeddable execution safety layer for AI agent tool calls. T
 
 The implemented slice validates strict JSON and registered Draft 2020-12 input schemas, checks a trusted principal allowlist and optional bounded Python policy callback, and supports bound, single-use approvals. It durably records `DISPATCHING` before allowing a callable to start and issues a single-use permit. An ambiguous effectful result stays `UNKNOWN_AFTER_DISPATCH`; an unresolved action blocks the same tenant, tool, and scope until an authorized host resolves it. Audit events contain metadata and HMACs rather than raw arguments or results. See the [schema validation profile](docs/schema-validation.md) and [policy and approval guide](docs/policy-approval.md).
 
-**Status:** the walking-skeleton implementation is complete and its technical Gate D threshold is met. Gates A and B were retired by the project owner; Gates C and E have not been evaluated. Callable deadlines, admission, cancellation, and output limits passed the [three-platform wheel matrix](https://github.com/ItsMeVikash/dispatchguard/actions/runs/51054892614) for commit `b6ec802`. The official-SDK MCP adapter, encrypted audit spool, durable drift review, and bounded retry path passed the [three-platform full wheel matrix](https://github.com/ItsMeVikash/dispatchguard/actions/runs/52239490512) and [dedicated fault campaign](https://github.com/ItsMeVikash/dispatchguard/actions/runs/52239490490) for commit `863ff9a`. A framework adapter remains future work. Do not use this repository for production tool execution.
+**Status:** the walking-skeleton implementation is complete and its technical Gate D threshold is met. Gates A and B were retired by the project owner; Gates C and E have not been evaluated. Callable deadlines, admission, cancellation, and output limits passed the [three-platform wheel matrix](https://github.com/ItsMeVikash/dispatchguard/actions/runs/51054892614) for commit `b6ec802`. The official-SDK MCP adapter, encrypted audit spool, durable drift review, and bounded retry path passed the [three-platform full wheel matrix](https://github.com/ItsMeVikash/dispatchguard/actions/runs/52239490512) and [dedicated fault campaign](https://github.com/ItsMeVikash/dispatchguard/actions/runs/52239490490) for commit `863ff9a`. An opt-in Pydantic AI guarded toolset is under local validation; it has no current-binary wheel-matrix evidence. Do not use this repository for production tool execution.
 
 ## Local development
 
@@ -43,5 +43,23 @@ See [the PRD](docs/PRD.md), [validation record](docs/validation.md), [readiness 
 The [MCP adapter evidence table](docs/adapters/mcp.md) documents the currently tested transport classification, trusted registration, review pins, and remaining validation limits. It is not a production support claim.
 
 For local MCP integration, install `dispatchguard[mcp]` and pass trusted `McpServerConfig` to `await runtime.register_mcp_server(config)`. A host reviewer inspects `runtime.observed_mcp_pin(tool_id)` and creates the exact durable pin with `await runtime.review(tool_id, reviewer_context, expected_pin, observed_pin)` before dispatch. `await runtime.diff(tool_id, tenant_id)` reports redacted drift. See [the adapter guide](docs/adapters/mcp.md) for transport, credential, policy, and retry boundaries.
+
+For a guarded Pydantic AI agent, install `dispatchguard[pydantic-ai]` and register each callable or reviewed MCP tool with Runtime first. The host supplies an authenticated context callback and a configured Pydantic model:
+
+```python
+from dispatchguard import HostContext
+from dispatchguard.integrations.pydantic_ai import GuardedAgent
+
+async def run_guarded(runtime, model, authenticated_session):
+    agent = await GuardedAgent.create(
+        runtime, ["lookup"],
+        lambda: HostContext(authenticated_session.principal_id, "agent",
+                            authenticated_session.tenant_id),
+        model,
+    )
+    return await agent.run("Look up item abc")
+```
+
+The wrapper admits only its allowlisted toolset, validates raw tool JSON when Pydantic supplies it, and sends every executable parsed call through `Runtime.invoke`. Ambiguous outcomes reach the model as redacted structured results with explicit uncertainty; an unresolved effectful action remains guarded even if the model asks again. Pydantic may reject malformed syntax before the hook, and providers that supply only parsed dicts cannot have their original JSON bytes checked. Approval waits use host-authenticated `Runtime.resume`, and cancellation does not stop a possible downstream effect. See the [Pydantic AI adapter guide](docs/adapters/pydantic-ai.md) for deferral, limits, and current evidence.
 
 The host audit sink calls `await runtime.drain_audit(tenant_id)`, delivers each redacted event durably, and then calls `await runtime.ack_audit(tenant_id, event_ids)`. `await runtime.audit_health()` reports spool capacity and degraded delivery. Restart requires the same root key and key ID; key rotation is not implemented. See [the audit guide](docs/audit.md).

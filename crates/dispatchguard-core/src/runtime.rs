@@ -204,6 +204,59 @@ pub struct ExecutionResult {
     pub approval_request: Option<ApprovalRequest>,
     pub output_withheld: bool,
     pub withheld_reason: Option<&'static str>,
+    pub effect_uncertain: bool,
+    pub do_not_retry: bool,
+    pub model_message: Option<&'static str>,
+}
+
+/// Model-facing fields of an already registered contract; grants no dispatch authority.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RegisteredToolDefinition {
+    pub tool_id: ToolId,
+    pub name: String,
+    pub description: Option<String>,
+    pub input_schema: serde_json::Value,
+}
+
+fn model_metadata(
+    state: ExecutionState,
+    effectful: bool,
+    failure_unknown: bool,
+    retry: RetryDecision,
+    reason_code: Option<&str>,
+) -> (bool, bool, Option<&'static str>) {
+    const ESCALATE: &str = "This action may have occurred. Do not try it again. Ask a human operator to verify and resolve it.";
+    let effect_uncertain = effectful
+        && (state.is_unknown() || (state == ExecutionState::FailedReported && failure_unknown));
+    let model_message =
+        if state.is_unknown() || effect_uncertain || reason_code == Some("UNRESOLVED_PRIOR_ACTION")
+        {
+            Some(ESCALATE)
+        } else {
+            match state {
+                ExecutionState::AwaitingApproval => Some("This action requires host approval."),
+                ExecutionState::Succeeded => None,
+                ExecutionState::FailedReported => Some("The action reported a failure."),
+                ExecutionState::Created
+                | ExecutionState::Validated
+                | ExecutionState::RejectedInvalid
+                | ExecutionState::Denied
+                | ExecutionState::ApprovalExpired
+                | ExecutionState::Dispatching
+                | ExecutionState::FailedPreDispatch
+                | ExecutionState::UnknownAfterDispatch
+                | ExecutionState::CancelledPreDispatch
+                | ExecutionState::CancelledAfterDispatch
+                | ExecutionState::ResolvedApplied
+                | ExecutionState::ResolvedNotApplied
+                | ExecutionState::ResolvedAbandoned => Some("This action did not complete."),
+            }
+        };
+    (
+        effect_uncertain,
+        retry == RetryDecision::DenyRetry,
+        model_message,
+    )
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -588,6 +641,23 @@ impl Runtime {
             })
     }
 
+    /// Read the model-facing fields of a trusted registration without changing it.
+    pub fn registered_tool_definition(
+        &self,
+        tool_id: &ToolId,
+    ) -> Result<RegisteredToolDefinition, RuntimeError> {
+        let registry = self.registry()?;
+        let tool = registry
+            .get(tool_id)
+            .ok_or(RuntimeError::InvalidInvocation)?;
+        Ok(RegisteredToolDefinition {
+            tool_id: tool.contract.id.clone(),
+            name: tool.contract.name.clone(),
+            description: tool.contract.description.clone(),
+            input_schema: tool.contract.input_schema.clone(),
+        })
+    }
+
     pub fn register_mcp(
         &self,
         tool: ToolRegistration,
@@ -908,6 +978,9 @@ impl Runtime {
             approval_request: None,
             output_withheld: false,
             withheld_reason: None,
+            effect_uncertain: false,
+            do_not_retry: true,
+            model_message: Some("This action did not complete."),
         })
     }
 
@@ -1447,6 +1520,9 @@ impl Runtime {
             approval_request,
             output_withheld: false,
             withheld_reason: None,
+            effect_uncertain: false,
+            do_not_retry: true,
+            model_message: model_metadata(state, false, false, retry, Some(reason)).2,
         })
     }
 
@@ -1496,6 +1572,22 @@ impl Runtime {
                 nonce: pending.nonce,
             })
             .map_err(|_| RuntimeError::Unavailable)
+    }
+
+    #[cfg(feature = "fault-injection")]
+    pub fn inject_expire_pending_approval(
+        &self,
+        invocation_id: &InvocationId,
+    ) -> Result<(), RuntimeError> {
+        let mut pending = self
+            .pending_approvals
+            .lock()
+            .map_err(|_| RuntimeError::Unavailable)?;
+        let request = pending
+            .get_mut(invocation_id)
+            .ok_or(RuntimeError::InvalidInvocation)?;
+        request.request.expires_at = 1;
+        Ok(())
     }
 
     pub fn resume(
@@ -2324,6 +2416,16 @@ impl Runtime {
                 approval_request: None,
                 output_withheld: false,
                 withheld_reason: None,
+                effect_uncertain: permit.effectful,
+                do_not_retry: true,
+                model_message: model_metadata(
+                    ExecutionState::UnknownAfterDispatch,
+                    permit.effectful,
+                    permit.failure_unknown,
+                    RetryDecision::DenyRetry,
+                    details.reason_code,
+                )
+                .2,
             });
         }
         let unresolved_record_id = if needs_guard {
@@ -2364,6 +2466,23 @@ impl Runtime {
             approval_request: None,
             output_withheld: details.output_withheld,
             withheld_reason: details.withheld_reason,
+            effect_uncertain: model_metadata(
+                state,
+                permit.effectful,
+                permit.failure_unknown,
+                retry,
+                details.reason_code,
+            )
+            .0,
+            do_not_retry: retry == RetryDecision::DenyRetry,
+            model_message: model_metadata(
+                state,
+                permit.effectful,
+                permit.failure_unknown,
+                retry,
+                details.reason_code,
+            )
+            .2,
         })
     }
 
@@ -2397,11 +2516,166 @@ mod tests {
     use std::collections::HashSet;
     use std::sync::Arc;
 
+    use proptest::prelude::*;
     use rusqlite::Connection;
 
     use super::*;
     use crate::policy::ToolRegistration;
     use crate::state::TenantId;
+
+    #[test]
+    fn model_metadata_preserves_ambiguous_effects_and_redacts_reasons() {
+        for state in [
+            ExecutionState::UnknownAfterDispatch,
+            ExecutionState::CancelledAfterDispatch,
+            ExecutionState::FailedReported,
+        ] {
+            let (uncertain, do_not_retry, message) = model_metadata(
+                state,
+                true,
+                true,
+                RetryDecision::DenyRetry,
+                Some("CANARY_ERROR"),
+            );
+            assert!(uncertain);
+            assert!(do_not_retry);
+            assert!(message.is_some_and(|text| text.contains("may have occurred")));
+            assert!(!message.is_some_and(|text| text.contains("CANARY_ERROR")));
+        }
+        assert!(
+            !model_metadata(
+                ExecutionState::FailedReported,
+                true,
+                false,
+                RetryDecision::DenyRetry,
+                None,
+            )
+            .0
+        );
+        assert!(
+            !model_metadata(
+                ExecutionState::Succeeded,
+                true,
+                false,
+                RetryDecision::DenyRetry,
+                None,
+            )
+            .0
+        );
+        assert_eq!(
+            model_metadata(
+                ExecutionState::Denied,
+                false,
+                false,
+                RetryDecision::DenyRetry,
+                Some("UNRESOLVED_PRIOR_ACTION"),
+            )
+            .2,
+            model_metadata(
+                ExecutionState::UnknownAfterDispatch,
+                true,
+                true,
+                RetryDecision::DenyRetry,
+                None,
+            )
+            .2,
+        );
+    }
+
+    #[cfg(feature = "fault-injection")]
+    #[test]
+    fn degraded_finalization_keeps_uncertainty_without_unresolved_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let runtime = open_runtime(&dir.path().join("journal.sqlite"));
+        let permit = runtime
+            .begin(
+                &ToolId("refund".to_owned()),
+                br#"{"amount":1}"#,
+                "invoice-1",
+                &context("alice", "tenant"),
+            )
+            .unwrap();
+        runtime.consume_permit(&permit).unwrap();
+        runtime.journal.set_query_only().unwrap();
+        let result = runtime
+            .finalize(&permit, ExecutionState::Succeeded)
+            .unwrap();
+        assert_eq!(result.state, ExecutionState::UnknownAfterDispatch);
+        assert!(result.unknown);
+        assert!(result.effect_uncertain);
+        assert!(result.do_not_retry);
+        assert!(result.unresolved_record_id.is_none());
+    }
+
+    #[test]
+    fn reported_failure_keeps_uncertainty_when_guard_lookup_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let runtime = open_runtime(&dir.path().join("journal.sqlite"));
+        let tool = ToolId("refund".to_owned());
+        let permit = runtime
+            .begin(
+                &tool,
+                br#"{"amount":1}"#,
+                "invoice-1",
+                &context("alice", "tenant"),
+            )
+            .unwrap();
+        runtime.consume_permit(&permit).unwrap();
+        runtime.journal.inject_unresolved_lookup_failure();
+        let result = runtime
+            .finalize(&permit, ExecutionState::FailedReported)
+            .unwrap();
+        assert_eq!(result.state, ExecutionState::FailedReported);
+        assert!(result.effect_uncertain);
+        assert!(result.do_not_retry);
+        assert!(result.unresolved_record_id.is_none());
+        assert!(
+            result
+                .model_message
+                .is_some_and(|text| text.contains("may have occurred"))
+        );
+        let restarted = open_runtime(&dir.path().join("journal.sqlite"));
+        assert!(matches!(
+            restarted.begin(
+                &tool,
+                br#"{"amount":2}"#,
+                "invoice-1",
+                &context("alice", "tenant"),
+            ),
+            Err(RuntimeError::UnresolvedPriorAction)
+        ));
+    }
+
+    proptest! {
+        #[test]
+        fn arbitrary_failure_reason_never_enters_model_message(reason in "[a-zA-Z0-9]{8,64}") {
+            let (_, _, message) = model_metadata(
+                ExecutionState::UnknownAfterDispatch,
+                true,
+                true,
+                RetryDecision::DenyRetry,
+                Some(&reason),
+            );
+            prop_assert!(!message.is_some_and(|text| text.contains(&reason)));
+        }
+    }
+
+    #[test]
+    fn registered_definition_exposes_no_dispatch_authority() {
+        let dir = tempfile::tempdir().unwrap();
+        let runtime = open_runtime(&dir.path().join("journal.sqlite"));
+        let definition = runtime
+            .registered_tool_definition(&ToolId("refund".to_owned()))
+            .unwrap();
+        assert_eq!(definition.tool_id.0, "refund");
+        assert_eq!(definition.name, "Refund");
+        assert_eq!(definition.input_schema, serde_json::Value::Bool(true));
+        assert!(definition.description.is_none());
+        assert!(matches!(
+            runtime.registered_tool_definition(&ToolId("absent".to_owned())),
+            Err(RuntimeError::InvalidInvocation)
+        ));
+    }
 
     #[derive(Debug)]
     struct RequiresApproval;
@@ -2740,6 +3014,13 @@ mod tests {
             .finalize(&permit, ExecutionState::UnknownAfterDispatch)
             .unwrap();
         assert!(result.unknown);
+        assert!(result.effect_uncertain);
+        assert!(result.do_not_retry);
+        assert!(
+            result
+                .model_message
+                .is_some_and(|text| text.contains("may have occurred"))
+        );
         assert_eq!(result.retry_decision, RetryDecision::DenyRetry);
         assert!(matches!(
             runtime.begin(&tool, br#"{"amount":2}"#, "invoice-1", &alice),
@@ -2853,6 +3134,8 @@ mod tests {
             .unwrap();
         assert_eq!(result.state, ExecutionState::FailedReported);
         assert_eq!(result.retry_decision, RetryDecision::DenyRetry);
+        assert!(result.effect_uncertain);
+        assert!(result.do_not_retry);
         assert!(matches!(
             runtime.begin(
                 &tool,
@@ -3197,6 +3480,7 @@ mod tests {
         assert!(result.audit_event.output_withheld);
         assert_eq!(result.audit_event.withheld_reason, Some("OUTPUT_TOO_LARGE"));
         assert_eq!(result.unresolved_record_id, None);
+        assert!(!result.effect_uncertain);
     }
 
     #[test]

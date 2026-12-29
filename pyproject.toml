@@ -10,6 +10,7 @@ requires-python = ">=3.11"
 
 [project.optional-dependencies]
 mcp = ["mcp>=2.0.0,<2.5"]
+pydantic-ai = ["pydantic-ai-slim==2.84.0"]
 test = ["rfc8785==0.1.4"]
 
 [tool.maturin]

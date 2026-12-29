@@ -49,6 +49,21 @@ jobs:
             "$test_python" -m pip install dist/*.whl
             "$test_python" -m pytest tests -q
           done
+      - name: Isolated optional Pydantic AI compatibility suite
+        shell: bash
+        run: |
+          for framework in 2.84.0; do
+            test_env="wheel-test-pydantic-${framework}"
+            python -m venv "$test_env"
+            if [[ "$RUNNER_OS" == "Windows" ]]; then
+              test_python="$test_env/Scripts/python"
+            else
+              test_python="$test_env/bin/python"
+            fi
+            "$test_python" -m pip install pytest rfc8785==0.1.4 'mcp==2.4.0' "pydantic-ai-slim==${framework}"
+            "$test_python" -m pip install dist/*.whl
+            PYDANTIC_AI_NO_BANNER=1 PYDANTIC_AI_NO_VERSION_CHECK=1 "$test_python" -m pytest tests -q
+          done
       - name: Build test-only panic-injection wheel
         uses: PyO3/maturin-action@v1
         with:
@@ -65,7 +80,7 @@ jobs:
           else
             test_python=wheel-test-fault/bin/python
           fi
-          "$test_python" -m pip install pytest
+          "$test_python" -m pip install pytest 'pydantic-ai-slim==2.84.0'
           "$test_python" -m pip install dist-fault/*.whl
           "$test_python" -c "from dispatchguard import _native; assert hasattr(_native.NativeRuntime, 'inject_panic_before')"
-          "$test_python" -m pytest tests/ffi/test_panic_injection.py -q
+          PYDANTIC_AI_NO_BANNER=1 PYDANTIC_AI_NO_VERSION_CHECK=1 "$test_python" -m pytest tests/ffi/test_panic_injection.py tests/ffi/test_pydantic_panic_boundary.py tests/fault_injection/test_pydantic_ai_faults.py tests/conformance/test_pydantic_ai_approval.py -q

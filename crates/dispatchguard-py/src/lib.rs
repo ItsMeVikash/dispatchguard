@@ -22,7 +22,9 @@ use dispatchguard_core::runtime::{
 };
 use dispatchguard_core::schema::{MAX_JSON_DEPTH, MAX_SCHEMA_BYTES};
 use dispatchguard_core::state::{ExecutionState, ResolutionOutcome, TenantId, ToolId};
-use dispatchguard_core::strict_json::{parse_bounded_json, parse_strict_json};
+use dispatchguard_core::strict_json::{
+    parse_bounded_json, parse_strict_json, validate_framework_json,
+};
 use pyo3::create_exception;
 use pyo3::exceptions::PyException;
 use pyo3::prelude::*;
@@ -561,6 +563,21 @@ impl NativeResult {
     }
 
     #[getter]
+    fn effect_uncertain(&self) -> bool {
+        self.inner.effect_uncertain
+    }
+
+    #[getter]
+    fn do_not_retry(&self) -> bool {
+        self.inner.do_not_retry
+    }
+
+    #[getter]
+    fn model_message(&self) -> Option<&'static str> {
+        self.inner.model_message
+    }
+
+    #[getter]
     fn approval_request<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyDict>>> {
         let Some(request) = &self.inner.approval_request else {
             return Ok(None);
@@ -981,6 +998,36 @@ impl NativeRuntime {
             parse_strict_json(&arguments)
                 .map(|_| ())
                 .map_err(|_| RuntimeError::InvalidInvocation)
+        })
+    }
+
+    fn validate_framework_json(
+        &self,
+        py: Python<'_>,
+        arguments: &Bound<'_, PyBytes>,
+    ) -> PyResult<()> {
+        let arguments = arguments.as_bytes().to_vec();
+        catch_before(py, move || {
+            validate_framework_json(&arguments).map_err(|_| RuntimeError::InvalidInvocation)
+        })
+    }
+
+    fn registered_tool_definition(
+        &self,
+        py: Python<'_>,
+        tool_id: String,
+    ) -> PyResult<(String, String, Option<String>, Vec<u8>)> {
+        let runtime = Arc::clone(&self.inner);
+        catch_before(py, move || {
+            let definition = runtime.registered_tool_definition(&ToolId(tool_id))?;
+            let schema = serde_json::to_vec(&definition.input_schema)
+                .map_err(|_| RuntimeError::Unavailable)?;
+            Ok((
+                definition.tool_id.0,
+                definition.name,
+                definition.description,
+                schema,
+            ))
         })
     }
 
@@ -1597,6 +1644,20 @@ impl NativeRuntime {
                     session_id: None,
                 },
             )
+        })
+    }
+
+    #[cfg(feature = "fault-injection")]
+    fn inject_expire_pending_approval(
+        &self,
+        py: Python<'_>,
+        invocation_id: String,
+    ) -> PyResult<()> {
+        let runtime = Arc::clone(&self.inner);
+        catch_before(py, move || {
+            runtime.inject_expire_pending_approval(&dispatchguard_core::state::InvocationId(
+                invocation_id,
+            ))
         })
     }
 

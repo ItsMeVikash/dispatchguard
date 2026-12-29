@@ -7,6 +7,8 @@ use serde::de::{MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use serde_json::{Number, Value};
 
+use crate::schema::{MAX_ARGUMENT_BYTES, MAX_JSON_DEPTH};
+
 const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 
 struct StrictValue(Value);
@@ -146,9 +148,17 @@ pub fn parse_bounded_json(
     Ok(value)
 }
 
+/// Validate raw framework arguments using the same admission limits as invocation.
+/// The parsed value is intentionally not returned: Runtime validates the eventual
+/// executable argument object against the current registered contract again.
+pub fn validate_framework_json(input: &[u8]) -> Result<(), StrictJsonError> {
+    parse_bounded_json(input, MAX_ARGUMENT_BYTES, MAX_JSON_DEPTH).map(|_| ())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{parse_bounded_json, parse_strict_json};
+    use super::{parse_bounded_json, parse_strict_json, validate_framework_json};
+    use crate::schema::{MAX_ARGUMENT_BYTES, MAX_JSON_DEPTH};
     use proptest::prelude::*;
 
     #[test]
@@ -178,6 +188,26 @@ mod tests {
         assert!(parse_bounded_json(br#"{"x":1}"#, 7, 1).is_err());
     }
 
+    #[test]
+    fn framework_entry_reuses_strict_bounded_admission() {
+        for input in [
+            br#"{"x":1,"x":2}"#.as_slice(),
+            br#"{"x":NaN}"#.as_slice(),
+            br#"{"x":Infinity}"#.as_slice(),
+            br#"{"x":9007199254740992}"#.as_slice(),
+        ] {
+            assert!(validate_framework_json(input).is_err());
+        }
+        assert!(validate_framework_json(br#"{"x":"9007199254740992"}"#).is_ok());
+        assert!(validate_framework_json(&vec![b' '; MAX_ARGUMENT_BYTES + 1]).is_err());
+        let too_deep = format!(
+            "{}0{}",
+            "[".repeat(MAX_JSON_DEPTH),
+            "]".repeat(MAX_JSON_DEPTH)
+        );
+        assert!(validate_framework_json(too_deep.as_bytes()).is_err());
+    }
+
     proptest! {
         #[test]
         fn safe_integers_round_trip(value in -9_007_199_254_740_991i64..=9_007_199_254_740_991i64) {
@@ -189,6 +219,14 @@ mod tests {
         fn repeated_arbitrary_key_is_rejected(key in "[a-z]{1,12}") {
             let input = format!("{{\"{key}\":1,\"{key}\":2}}");
             prop_assert!(parse_strict_json(input.as_bytes()).is_err());
+        }
+
+        #[test]
+        fn raw_framework_entry_agrees_with_bounded_parser(data in proptest::collection::vec(any::<u8>(), 0..256)) {
+            prop_assert_eq!(
+                validate_framework_json(&data).is_ok(),
+                parse_bounded_json(&data, MAX_ARGUMENT_BYTES, MAX_JSON_DEPTH).is_ok(),
+            );
         }
     }
 }

@@ -65,6 +65,17 @@ class InvocationResult:
     approval_request: ApprovalRequest | None
     output_withheld: bool = False
     withheld_reason: str | None = None
+    effect_uncertain: bool = False
+    do_not_retry: bool = False
+    model_message: str | None = None
+
+
+@dataclass(frozen=True)
+class RegisteredToolDefinition:
+    tool_id: str
+    name: str
+    description: str | None
+    input_schema: Any
 
 
 @dataclass(frozen=True)
@@ -96,6 +107,9 @@ def _result(native: Any, value: Any | None) -> InvocationResult:
         approval_request=ApprovalRequest(**request) if request is not None else None,
         output_withheld=native.output_withheld,
         withheld_reason=native.withheld_reason,
+        effect_uncertain=native.effect_uncertain,
+        do_not_retry=native.do_not_retry,
+        model_message=native.model_message,
     )
 
 
@@ -166,6 +180,16 @@ class Runtime:
 
     async def audit_health(self) -> AuditHealth:
         return AuditHealth(*await asyncio.to_thread(self._native.audit_health))
+
+    async def registered_tool_definition(self, tool_id: str) -> RegisteredToolDefinition:
+        """Read the registered model-facing contract fields without dispatch authority."""
+        raw = await asyncio.to_thread(self._native.registered_tool_definition, tool_id)
+        registered_id, name, description, schema = raw
+        return RegisteredToolDefinition(registered_id, name, description, json.loads(schema))
+
+    async def validate_framework_json(self, arguments: str) -> None:
+        """Reject unsafe raw model JSON before framework parsing can normalize it."""
+        await asyncio.to_thread(self._native.validate_framework_json, arguments.encode("utf-8"))
 
     async def _mcp_credentials(self, server: _McpServer, deadline: float | None = None) -> dict[str, str]:
         from .adapters.mcp import McpTransportError, validate_credentials

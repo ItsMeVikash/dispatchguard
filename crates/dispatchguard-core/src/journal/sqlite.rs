@@ -68,6 +68,8 @@ pub struct SqliteJournal {
     key_id: String,
     #[cfg(test)]
     full_next_write: AtomicBool,
+    #[cfg(test)]
+    fail_next_unresolved_lookup: AtomicBool,
 }
 
 pub struct DispatchRecord<'a> {
@@ -340,12 +342,20 @@ impl SqliteJournal {
             key_id: key_id.to_owned(),
             #[cfg(test)]
             full_next_write: AtomicBool::new(false),
+            #[cfg(test)]
+            fail_next_unresolved_lookup: AtomicBool::new(false),
         })
     }
 
     #[cfg(test)]
     pub(crate) fn inject_full_next_write(&self) {
         self.full_next_write.store(true, Ordering::Release);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn inject_unresolved_lookup_failure(&self) {
+        self.fail_next_unresolved_lookup
+            .store(true, Ordering::Release);
     }
 
     #[cfg(test)]
@@ -837,6 +847,13 @@ impl SqliteJournal {
         &self,
         invocation_id: &InvocationId,
     ) -> Result<Option<i64>, JournalError> {
+        #[cfg(test)]
+        if self
+            .fail_next_unresolved_lookup
+            .swap(false, Ordering::AcqRel)
+        {
+            return Err(JournalError::Unavailable);
+        }
         let connection = self
             .connection
             .lock()

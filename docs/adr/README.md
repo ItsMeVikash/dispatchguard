@@ -20,3 +20,4 @@
 | [0016](0016-core-authorized-mcp-retry-idempotency.md) | Core-authorized MCP retry and idempotency | accepted | 2026-12-22 |
 | [0017](0017-durable-tenant-scoped-mcp-contract-review.md) | Durable tenant-scoped MCP contract review | accepted | 2026-12-22 |
 | [0018](0018-atomic-encrypted-audit-delivery.md) | Atomic encrypted audit evidence and bounded delivery | accepted | 2026-12-22 |
+| [0019](0019-pydantic-ai-guarded-tool-boundary.md) | Pydantic AI guarded tool boundary | accepted | 2026-12-28 |
