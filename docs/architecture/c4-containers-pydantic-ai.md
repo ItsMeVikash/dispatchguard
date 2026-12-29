@@ -1,6 +1,6 @@
 # Pydantic AI adapter: containers
 
-This cross-boundary view reflects the locally tested integration under [ADR-0019](../adr/0019-pydantic-ai-guarded-tool-boundary.md) and the [OpenSpec design](../../openspec/changes/pydantic-ai-framework-adapter/design.md). Existing Rust, PyO3, Python, callable, and MCP ownership remains as in [project context](../../openspec/project.md). The host-owned approval correlation remains in process memory; only Runtime owns the bound approval token and dispatch decision.
+This cross-boundary view reflects the [three-platform tested integration](https://github.com/ItsMeVikash/dispatchguard/actions/runs/52580835597) under [ADR-0019](../adr/0019-pydantic-ai-guarded-tool-boundary.md) and the [OpenSpec design](../../openspec/changes/archive/2026-12-30-pydantic-ai-framework-adapter/design.md). Existing Rust, PyO3, Python, callable, and MCP ownership remains as in [project context](../../openspec/project.md). The host-owned approval correlation remains in process memory; only Runtime owns the bound approval token and dispatch decision.
 
 ```mermaid
 C4Container

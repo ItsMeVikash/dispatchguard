@@ -1,6 +1,6 @@
 # DispatchGuard readiness assessment
 
-**Reviewed 2026-12-29. Status: development-stage execution safety layer; not ready for production tool execution.** This is an evidence review against the [PRD](PRD.md) and its release criteria in sections 15, 17, and 19, not a penetration test or a certification. The scope and reporting choices were confirmed in the [OpenSpec decision record](../openspec/changes/archive/2026-12-19-cross-platform-validation-hardening/grill-qa.md).
+**Reviewed 2026-12-30. Status: development-stage execution safety layer; not ready for production tool execution.** This is an evidence review against the [PRD](PRD.md) and its release criteria in sections 15, 17, and 19, not a penetration test or a certification. The scope and reporting choices were confirmed in the [OpenSpec decision record](../openspec/changes/archive/2026-12-19-cross-platform-validation-hardening/grill-qa.md).
 
 ## What the current build proves
 
@@ -16,6 +16,8 @@ The FR-005 policy and approval code has local Rust, Python, security, fault, and
 
 The current [MCP wheel matrix](https://github.com/ItsMeVikash/dispatchguard/actions/runs/52239490512) and [dedicated fault campaign](https://github.com/ItsMeVikash/dispatchguard/actions/runs/52239490490) passed for commit `863ff9a`. Each wheel platform ran the full Python suite with both supported official SDK versions. The fault run exercised journal kill steps, a 10,000-case FFI panic campaign, and four 10,000-run fuzz targets. The [verification report](verification-fault-ffi-mcp.md) records the scoped requirements, tests, and remaining limits.
 
+For commit `67b722b`, the [wheel matrix](https://github.com/ItsMeVikash/dispatchguard/actions/runs/52580835597) passed on Linux x86_64, macOS arm64, and Windows x86_64. Each job passed Rust workspace tests, clean-installed full Python suites with both supported MCP SDK versions, the isolated optional Pydantic 2.84.0 suite, and a feature-gated panic wheel. The [fault campaign](https://github.com/ItsMeVikash/dispatchguard/actions/runs/52580836168) passed journal recovery, the FFI panic campaign, and four 10,000-case fuzz targets. These are provider-free framework tests, not independent developer integration evidence.
+
 ## P0 requirement status
 
 “Implemented” below means the present slice has focused tests; it is not a release-quality verdict. “Partial” identifies an implemented subset. The [PRD](PRD.md) remains authoritative if this summary lags the code.
@@ -28,7 +30,7 @@ The current [MCP wheel matrix](https://github.com/ItsMeVikash/dispatchguard/acti
 | FR-004 | Offline Draft 2020-12 input validation, bounded admission, and redacted invalid results pass local tests and the current three-platform wheel matrix. | Implemented for the current input path |
 | FR-005 | Rust/Python tests cover bounded policy callbacks, redacted decisions, single-use bound approvals, and atomic nonce/dispatch persistence; the current three-platform wheel matrix passed. | Implemented for the callable path |
 | FR-006 | Core represents unknown outcomes and sets the unknown flag. | Implemented for the current path |
-| FR-007 | The core classifies typed MCP transport evidence and authorizes bounded same-invocation retries only under the declared provider guarantee; new effectful calls remain guarded. Local Pydantic FunctionModel tests show reworded model replay and a fresh Runtime instance guard-blocked after an unknown effectful call. Cross-platform framework evidence remains pending. | Implemented for scoped MCP; framework local validation in progress |
+| FR-007 | The core classifies typed MCP transport evidence and authorizes bounded same-invocation retries only under the declared provider guarantee; new effectful calls remain guarded. Local Pydantic FunctionModel tests show reworded model replay and a fresh Runtime instance guard-blocked after an unknown effectful call. The framework replay tests passed in the three-platform wheel matrix. | Implemented for scoped MCP and tested framework path |
 | FR-008 | Callable and MCP deadline/cancellation states pass local tests and the current three-platform wheel suite; remote cancellation cannot guarantee rollback. | Implemented for the scoped paths |
 | FR-009 | Shared per-runtime preflight, global/per-tool admission, and waiting limits pass local tests and the current three-platform wheel suite; the local load sample is not a capacity guarantee. | Implemented for the scoped paths |
 | FR-010 | Strict JSON output normalization and withholding for callable and MCP results pass local tests and the current three-platform wheel suite. | Implemented for the scoped paths |
@@ -36,11 +38,11 @@ The current [MCP wheel matrix](https://github.com/ItsMeVikash/dispatchguard/acti
 | FR-012 | Three versioned JCS-based hashes and Rust/Python vectors exist; the current full-suite wheel matrix passes all three targets. | Implemented for the current slice |
 | FR-013 | SQLite write-ahead dispatch, attempt rows, conservative recovery, and kill-at-each-transaction-step fault evidence passed the dedicated campaign. Operational backup and retention remain release work. | Implemented for the single-writer journal |
 | FR-014 | The unresolved-action guard and authorized `resolve()` protect callable and MCP effectful paths; a same-invocation provider-key retry is narrowly core-authorized. | Implemented for the scoped paths |
-| FR-015 | An opt-in Pydantic AI Slim 2.84.0 guarded toolset, core-owned model-safe metadata, strict raw-JSON hook, deferred approval bridge, and callable/reviewed-MCP FunctionModel tests exist locally. Local fault, FFI, panic, and fuzz checks pass; the optional wheel matrix has not yet passed on all platforms. | Partial; local implementation under validation |
+| FR-015 | An opt-in Pydantic AI Slim 2.84.0 guarded toolset, core-owned model-safe metadata, strict raw-JSON hook, deferred approval bridge, and callable/reviewed-MCP FunctionModel tests exist locally. The optional framework and panic suites passed the three-platform wheel matrix for `67b722b`; the dedicated fault campaign passed. External provider integration remains untested. | Implemented for the tested framework path; release evidence partial |
 | FR-016 | Tenant/tool structural, semantic, and local pins, redacted diff, and atomic exact review are implemented and tested for MCP discovery. Definition changes after refresh remain a documented provider race. | Implemented for the scoped MCP path |
-| FR-022 | Rust core, PyO3 bindings, typed errors, panic tests, and the current three-platform wheel test matrix pass; later P0 integration and release evidence remain open. | Partial |
+| FR-022 | Rust core, PyO3 bindings, typed errors, panic tests, and the current three-platform wheel test matrix pass; external integration and release evidence remain open. | Partial |
 
-The unrun framework wheel matrix, external integration evidence, and release gates make the current build unsuitable as a general authorization boundary for high-impact tools. The host must still enforce its own identity, authenticate approvers, and enforce source-system permissions. [OWASP's agentic tool guidance](https://genai.owasp.org/agentic-applications-2026/asi02-tool-misuse-and-exploitation/) calls for least privilege and action-level approval for high-impact actions. The local SQLite journal assumes a single process or writer and does not provide multi-replica deduplication.
+The missing external integration evidence and release gates make the current build unsuitable as a general authorization boundary for high-impact tools. The host must still enforce its own identity, authenticate approvers, and enforce source-system permissions. [OWASP's agentic tool guidance](https://genai.owasp.org/agentic-applications-2026/asi02-tool-misuse-and-exploitation/) calls for least privilege and action-level approval for high-impact actions. The local SQLite journal assumes a single process or writer and does not provide multi-replica deduplication.
 
 ## Performance evidence and limits
 
@@ -49,7 +51,7 @@ The local [Gate D script](../tests/benchmarks/local_gate_d.py) on macOS arm64, P
 ## Release and adoption blockers
 
 - The current three-platform full-suite/panic wheel matrix passes, but future binaries and any additional claimed platforms require their own green evidence.
-- FR-015 has local fault, panic, and fuzz evidence; cross-platform CI and external integration evidence remain before broad framework claims.
+- FR-015 has local and three-platform fault, panic, and framework evidence; external provider and independent integration evidence remain before broad framework claims.
 - PRD section 17 requires a threat model, stable evidence tables and error definitions, benchmark results, supply-chain review, SBOM, trusted publishing, and a license/dependency review. The repository currently has no `LICENSE`; [GitHub explains](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository) that public visibility alone does not grant open-source reuse rights.
 - Gate C needs independent developer integrations; Gate E needs preference evidence from those participants. Neither has been evaluated. Gate D's historical walking-skeleton evidence is separate from the current binary's green wheel matrix. Gates A and B were retired by the owner.
 

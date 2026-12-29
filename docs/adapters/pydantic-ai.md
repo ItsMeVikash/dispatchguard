@@ -1,6 +1,6 @@
 # Pydantic AI guarded toolset (FR-015)
 
-This opt-in adapter wraps a Pydantic AI agent with an explicit allowlist of registered DispatchGuard tool IDs. The host owns registration, trusted identity, approver authentication, model selection, and any UI. The wrapper accepts no direct Pydantic function tools, extra executable toolsets, executable output functions, run-level capabilities, or Pydantic per-tool timeout. The integration has local macOS arm64 tests; no full three-platform framework wheel matrix or external integration gate has passed yet.
+This opt-in adapter wraps a Pydantic AI agent with an explicit allowlist of registered DispatchGuard tool IDs. The host owns registration, trusted identity, approver authentication, model selection, and any UI. The wrapper accepts no direct Pydantic function tools, extra executable toolsets, executable output functions, run-level capabilities, or Pydantic per-tool timeout. The [three-platform wheel run for `67b722b`](https://github.com/ItsMeVikash/dispatchguard/actions/runs/52580835597) passed the optional framework suite and feature-gated panic wheel on Linux, macOS arm64, and Windows. External integration gates remain unevaluated.
 
 ## Install and create a guarded agent
 

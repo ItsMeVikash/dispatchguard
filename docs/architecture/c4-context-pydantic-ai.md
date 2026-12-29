@@ -1,6 +1,6 @@
 # Pydantic AI adapter: system context
 
-This view covers the local FR-015/FR-007 implementation under [ADR-0019](../adr/0019-pydantic-ai-guarded-tool-boundary.md). Provider-free macOS arm64 tests cover the depicted guarded path; wheel-matrix and external integration evidence remain open.
+This view covers the local FR-015/FR-007 implementation under [ADR-0019](../adr/0019-pydantic-ai-guarded-tool-boundary.md). Provider-free tests in the [three-platform wheel run for `67b722b`](https://github.com/ItsMeVikash/dispatchguard/actions/runs/52580835597) cover the depicted guarded path; external provider and integration evidence remain open.
 
 ```mermaid
 C4Context
