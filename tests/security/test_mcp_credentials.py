@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
+from concurrent.futures import Future
 from pathlib import Path
 from threading import Event, get_ident
 
@@ -50,22 +52,35 @@ def test_credential_saturation_has_finite_workers_and_queue(tmp_path: Path) -> N
 
     def provider() -> dict[str, str]:
         entered.set()
-        release.wait(timeout=2)
+        release.wait(timeout=10)
         return {}
 
     config = McpServerConfig("server", "tenant", "https://server.example/mcp",
                              "target", frozenset({"alice"}), frozenset({"reviewer"}),
-                             provider, credential_timeout_ms=50)
+                             provider, credential_timeout_ms=10_000)
     server = _McpServer(config, BoundedPreflight(1, 1))
 
     async def scenario() -> None:
         first = asyncio.create_task(runtime._mcp_credentials(server))
-        await asyncio.to_thread(entered.wait, 1)
-        second = asyncio.create_task(runtime._mcp_credentials(server))
-        await asyncio.sleep(0)
-        with pytest.raises(McpTransportError, match="CREDENTIAL_OVERLOADED"):
-            await runtime._mcp_credentials(server)
-        release.set()
+        try:
+            assert await asyncio.to_thread(entered.wait, 5)
+            queued = asyncio.Event()
+            submit = server.credentials.submit
+
+            def observe_submit(function: Callable[[], dict[str, str]]) -> Future[dict[str, str]]:
+                result = submit(function)
+                assert result is not None
+                queued.set()
+                return result
+
+            server.credentials.submit = observe_submit
+            second = asyncio.create_task(runtime._mcp_credentials(server))
+            await asyncio.wait_for(queued.wait(), 5)
+            server.credentials.submit = submit
+            with pytest.raises(McpTransportError, match="CREDENTIAL_OVERLOADED"):
+                await runtime._mcp_credentials(server)
+        finally:
+            release.set()
         await first
         await second
 
