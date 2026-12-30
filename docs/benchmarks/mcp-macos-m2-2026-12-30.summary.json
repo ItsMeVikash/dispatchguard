@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "kind": "mcp_summary",
+  "method": "nearest-rank",
+  "environment": {
+    "platform": "macOS-27.3-arm64-arm-64bit",
+    "machine": "arm64",
+    "python": "3.11.15",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "sqlite": "3.53.4",
+    "source_revision": "51d3456c3cebe568e950a6f2560907010345d047",
+    "source_dirty": true,
+    "extension_sha256": "8b30271023bcd364a7a2ed70f0f890b909bea604ed8bd05b4bf3d05fabd4d016",
+    "node": "v26.10.0",
+    "pnpm": "pnpm@10.34.9"
+  },
+  "fixture": {
+    "arguments": {
+      "amount": 3
+    },
+    "fixture_sha256": "8647efdc269357413ee0e971e3c9c663dee01550c8f0421850ce355ca296f5a5"
+  },
+  "metrics": {
+    "mcp_direct": {
+      "samples": 100,
+      "p50_ns": 1029167,
+      "p95_ns": 1131750
+    },
+    "mcp_guarded": {
+      "samples": 100,
+      "p50_ns": 4139167,
+      "p95_ns": 4405250
+    },
+    "mcphub_gateway": {
+      "samples": 100,
+      "p50_ns": 2384209,
+      "p95_ns": 2736042
+    }
+  },
+  "limitations": [
+    "MCPHub adds a gateway hop and uses loopback-only auth-disabled test settings",
+    "Direct SDK and guarded SDK paths use a test-only loopback endpoint admission patch",
+    "The direct SDK path has no DispatchGuard policy, journal, or guard"
+  ]
+}

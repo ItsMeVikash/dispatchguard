@@ -84,9 +84,12 @@ def test_transport_evidence_preserves_certainty_and_guard(
         if failure_mode == "cut":
             assert result.state == "UNKNOWN_AFTER_DISPATCH" and result.unknown
             assert result.retry_decision == "DENY_RETRY"
+            assert result.outcome_certainty == "UNKNOWN"
         else:
             assert result.state == "FAILED_PRE_DISPATCH" and not result.unknown
             assert result.reason_code == "SERVER_REJECTED"
+            assert result.evidence == "SERVER_REJECTED"
+            assert result.outcome_certainty == "CONFIRMED_NO_EFFECT"
         assert "REMOTE_SECRET_CANARY" not in str(result.audit_event)
         again = await runtime.invoke("server/probe", {}, caller)
         if failure_mode == "cut":

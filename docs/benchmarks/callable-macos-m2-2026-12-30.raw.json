@@ -1,0 +1,2465 @@
+{
+  "schema": 1,
+  "kind": "callable_raw_samples",
+  "environment": {
+    "platform": "macOS-27.3-arm64-arm-64bit",
+    "machine": "arm64",
+    "python": "3.11.15",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "sqlite": "3.53.4",
+    "source_revision": "51d3456c3cebe568e950a6f2560907010345d047",
+    "source_dirty": true,
+    "extension_sha256": "7747533855f7094275c08578d07292bef21c359b8b5491337a0077b4c45023d9",
+    "mcp": "2.4.0",
+    "pydantic_ai_slim": "2.84.0"
+  },
+  "manifest": {
+    "schema": 1,
+    "checked_on": "2026-12-30",
+    "comparators": {
+      "dataoad": {
+        "repository": "https://github.com/getdatoad/datoad",
+        "revision": "c259001214f42632f6a20ff0e21fa1f8bf1ab798",
+        "version": "0.1.0",
+        "license": "Apache-2.0",
+        "python": ">=3.11",
+        "role": "test-only local action baseline",
+        "source": "pyproject.toml, README.md, dataoad/action.py"
+      },
+      "mcphub": {
+        "repository": "https://github.com/samanhappy/mcphub",
+        "revision": "af22a7689b3f6e235a148a675d74d29e4eacc124",
+        "license": "Apache-2.0",
+        "node": ">=22.0.0",
+        "package_manager": "pnpm@10.34.9",
+        "role": "test-only loopback MCP gateway with bearer authentication",
+        "source": "package.json, docs/api-reference/mcp-http.mdx"
+      },
+      "mcp_python_sdk": {
+        "distribution": "mcp",
+        "version": "2.4.0",
+        "license": "MIT",
+        "role": "direct and DispatchGuard MCP transport lanes"
+      },
+      "pydantic_ai_slim": {
+        "distribution": "pydantic-ai-slim",
+        "version": "2.84.0",
+        "license": "MIT",
+        "role": "provider-free FunctionModel direct and guarded lanes"
+      }
+    }
+  },
+  "warmup": 10,
+  "samples_per_lane": 100,
+  "fixture": {
+    "arguments": {
+      "amount": 3
+    },
+    "effect": "increment by amount",
+    "fixture_sha256": "61edf153d280de65986a9451967b35df3739300ae66204c641250ac4ffc6c2da",
+    "manifest_sha256": "67fd24971ea1795d3d3b22dd2d076ccc028200e55e81c469d2ebef351fe3bbc5",
+    "storage": "separate local SQLite files for durable lanes"
+  },
+  "rows": [
+    {
+      "lane": "python_reference",
+      "index": 0,
+      "elapsed_ns": 1083,
+      "target_calls": 11,
+      "effects": 33,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 0,
+      "elapsed_ns": 2612541,
+      "target_calls": 11,
+      "effects": 33,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 0,
+      "elapsed_ns": 1266791,
+      "target_calls": 11,
+      "effects": 33,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 1,
+      "elapsed_ns": 1333,
+      "target_calls": 12,
+      "effects": 36,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 1,
+      "elapsed_ns": 2236208,
+      "target_calls": 12,
+      "effects": 36,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 1,
+      "elapsed_ns": 1308500,
+      "target_calls": 12,
+      "effects": 36,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 2,
+      "elapsed_ns": 1208,
+      "target_calls": 13,
+      "effects": 39,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 2,
+      "elapsed_ns": 2228167,
+      "target_calls": 13,
+      "effects": 39,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 2,
+      "elapsed_ns": 1254208,
+      "target_calls": 13,
+      "effects": 39,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 3,
+      "elapsed_ns": 1083,
+      "target_calls": 14,
+      "effects": 42,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 3,
+      "elapsed_ns": 2389875,
+      "target_calls": 14,
+      "effects": 42,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 3,
+      "elapsed_ns": 1298083,
+      "target_calls": 14,
+      "effects": 42,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 4,
+      "elapsed_ns": 1083,
+      "target_calls": 15,
+      "effects": 45,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 4,
+      "elapsed_ns": 2141584,
+      "target_calls": 15,
+      "effects": 45,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 4,
+      "elapsed_ns": 1367833,
+      "target_calls": 15,
+      "effects": 45,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 5,
+      "elapsed_ns": 1125,
+      "target_calls": 16,
+      "effects": 48,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 5,
+      "elapsed_ns": 2387750,
+      "target_calls": 16,
+      "effects": 48,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 5,
+      "elapsed_ns": 1292542,
+      "target_calls": 16,
+      "effects": 48,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 6,
+      "elapsed_ns": 1042,
+      "target_calls": 17,
+      "effects": 51,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 6,
+      "elapsed_ns": 2153791,
+      "target_calls": 17,
+      "effects": 51,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 6,
+      "elapsed_ns": 1205833,
+      "target_calls": 17,
+      "effects": 51,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 7,
+      "elapsed_ns": 1208,
+      "target_calls": 18,
+      "effects": 54,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 7,
+      "elapsed_ns": 2471167,
+      "target_calls": 18,
+      "effects": 54,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 7,
+      "elapsed_ns": 1229042,
+      "target_calls": 18,
+      "effects": 54,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 8,
+      "elapsed_ns": 1333,
+      "target_calls": 19,
+      "effects": 57,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 8,
+      "elapsed_ns": 2180042,
+      "target_calls": 19,
+      "effects": 57,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 8,
+      "elapsed_ns": 1270292,
+      "target_calls": 19,
+      "effects": 57,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 9,
+      "elapsed_ns": 1167,
+      "target_calls": 20,
+      "effects": 60,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 9,
+      "elapsed_ns": 2321750,
+      "target_calls": 20,
+      "effects": 60,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 9,
+      "elapsed_ns": 1445459,
+      "target_calls": 20,
+      "effects": 60,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 10,
+      "elapsed_ns": 1208,
+      "target_calls": 21,
+      "effects": 63,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 10,
+      "elapsed_ns": 2551958,
+      "target_calls": 21,
+      "effects": 63,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 10,
+      "elapsed_ns": 1271125,
+      "target_calls": 21,
+      "effects": 63,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 11,
+      "elapsed_ns": 1083,
+      "target_calls": 22,
+      "effects": 66,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 11,
+      "elapsed_ns": 2195125,
+      "target_calls": 22,
+      "effects": 66,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 11,
+      "elapsed_ns": 1267708,
+      "target_calls": 22,
+      "effects": 66,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 12,
+      "elapsed_ns": 1000,
+      "target_calls": 23,
+      "effects": 69,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 12,
+      "elapsed_ns": 2217791,
+      "target_calls": 23,
+      "effects": 69,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 12,
+      "elapsed_ns": 1280584,
+      "target_calls": 23,
+      "effects": 69,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 13,
+      "elapsed_ns": 1042,
+      "target_calls": 24,
+      "effects": 72,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 13,
+      "elapsed_ns": 2196125,
+      "target_calls": 24,
+      "effects": 72,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 13,
+      "elapsed_ns": 1275459,
+      "target_calls": 24,
+      "effects": 72,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 14,
+      "elapsed_ns": 1083,
+      "target_calls": 25,
+      "effects": 75,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 14,
+      "elapsed_ns": 2259500,
+      "target_calls": 25,
+      "effects": 75,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 14,
+      "elapsed_ns": 1272833,
+      "target_calls": 25,
+      "effects": 75,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 15,
+      "elapsed_ns": 1125,
+      "target_calls": 26,
+      "effects": 78,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 15,
+      "elapsed_ns": 2278542,
+      "target_calls": 26,
+      "effects": 78,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 15,
+      "elapsed_ns": 1260334,
+      "target_calls": 26,
+      "effects": 78,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 16,
+      "elapsed_ns": 1000,
+      "target_calls": 27,
+      "effects": 81,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 16,
+      "elapsed_ns": 2374458,
+      "target_calls": 27,
+      "effects": 81,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 16,
+      "elapsed_ns": 1249625,
+      "target_calls": 27,
+      "effects": 81,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 17,
+      "elapsed_ns": 1041,
+      "target_calls": 28,
+      "effects": 84,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 17,
+      "elapsed_ns": 2280375,
+      "target_calls": 28,
+      "effects": 84,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 17,
+      "elapsed_ns": 1288084,
+      "target_calls": 28,
+      "effects": 84,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 18,
+      "elapsed_ns": 958,
+      "target_calls": 29,
+      "effects": 87,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 18,
+      "elapsed_ns": 2210500,
+      "target_calls": 29,
+      "effects": 87,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 18,
+      "elapsed_ns": 1215542,
+      "target_calls": 29,
+      "effects": 87,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 19,
+      "elapsed_ns": 916,
+      "target_calls": 30,
+      "effects": 90,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 19,
+      "elapsed_ns": 2392625,
+      "target_calls": 30,
+      "effects": 90,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 19,
+      "elapsed_ns": 1266250,
+      "target_calls": 30,
+      "effects": 90,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 20,
+      "elapsed_ns": 1042,
+      "target_calls": 31,
+      "effects": 93,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 20,
+      "elapsed_ns": 2253166,
+      "target_calls": 31,
+      "effects": 93,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 20,
+      "elapsed_ns": 1277334,
+      "target_calls": 31,
+      "effects": 93,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 21,
+      "elapsed_ns": 958,
+      "target_calls": 32,
+      "effects": 96,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 21,
+      "elapsed_ns": 2169750,
+      "target_calls": 32,
+      "effects": 96,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 21,
+      "elapsed_ns": 1191792,
+      "target_calls": 32,
+      "effects": 96,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 22,
+      "elapsed_ns": 1000,
+      "target_calls": 33,
+      "effects": 99,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 22,
+      "elapsed_ns": 2103125,
+      "target_calls": 33,
+      "effects": 99,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 22,
+      "elapsed_ns": 1258625,
+      "target_calls": 33,
+      "effects": 99,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 23,
+      "elapsed_ns": 1208,
+      "target_calls": 34,
+      "effects": 102,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 23,
+      "elapsed_ns": 2174750,
+      "target_calls": 34,
+      "effects": 102,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 23,
+      "elapsed_ns": 1335542,
+      "target_calls": 34,
+      "effects": 102,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 24,
+      "elapsed_ns": 1125,
+      "target_calls": 35,
+      "effects": 105,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 24,
+      "elapsed_ns": 2140708,
+      "target_calls": 35,
+      "effects": 105,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 24,
+      "elapsed_ns": 1237417,
+      "target_calls": 35,
+      "effects": 105,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 25,
+      "elapsed_ns": 959,
+      "target_calls": 36,
+      "effects": 108,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 25,
+      "elapsed_ns": 2243167,
+      "target_calls": 36,
+      "effects": 108,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 25,
+      "elapsed_ns": 1267042,
+      "target_calls": 36,
+      "effects": 108,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 26,
+      "elapsed_ns": 1041,
+      "target_calls": 37,
+      "effects": 111,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 26,
+      "elapsed_ns": 2281208,
+      "target_calls": 37,
+      "effects": 111,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 26,
+      "elapsed_ns": 1267416,
+      "target_calls": 37,
+      "effects": 111,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 27,
+      "elapsed_ns": 1000,
+      "target_calls": 38,
+      "effects": 114,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 27,
+      "elapsed_ns": 2355458,
+      "target_calls": 38,
+      "effects": 114,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 27,
+      "elapsed_ns": 1245000,
+      "target_calls": 38,
+      "effects": 114,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 28,
+      "elapsed_ns": 1000,
+      "target_calls": 39,
+      "effects": 117,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 28,
+      "elapsed_ns": 2706417,
+      "target_calls": 39,
+      "effects": 117,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 28,
+      "elapsed_ns": 1347208,
+      "target_calls": 39,
+      "effects": 117,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 29,
+      "elapsed_ns": 1041,
+      "target_calls": 40,
+      "effects": 120,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 29,
+      "elapsed_ns": 2369583,
+      "target_calls": 40,
+      "effects": 120,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 29,
+      "elapsed_ns": 1292333,
+      "target_calls": 40,
+      "effects": 120,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 30,
+      "elapsed_ns": 1083,
+      "target_calls": 41,
+      "effects": 123,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 30,
+      "elapsed_ns": 2282166,
+      "target_calls": 41,
+      "effects": 123,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 30,
+      "elapsed_ns": 1209667,
+      "target_calls": 41,
+      "effects": 123,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 31,
+      "elapsed_ns": 916,
+      "target_calls": 42,
+      "effects": 126,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 31,
+      "elapsed_ns": 2180625,
+      "target_calls": 42,
+      "effects": 126,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 31,
+      "elapsed_ns": 1250750,
+      "target_calls": 42,
+      "effects": 126,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 32,
+      "elapsed_ns": 959,
+      "target_calls": 43,
+      "effects": 129,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 32,
+      "elapsed_ns": 2168500,
+      "target_calls": 43,
+      "effects": 129,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 32,
+      "elapsed_ns": 1259417,
+      "target_calls": 43,
+      "effects": 129,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 33,
+      "elapsed_ns": 1084,
+      "target_calls": 44,
+      "effects": 132,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 33,
+      "elapsed_ns": 2141125,
+      "target_calls": 44,
+      "effects": 132,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 33,
+      "elapsed_ns": 1217583,
+      "target_calls": 44,
+      "effects": 132,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 34,
+      "elapsed_ns": 1000,
+      "target_calls": 45,
+      "effects": 135,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 34,
+      "elapsed_ns": 2214083,
+      "target_calls": 45,
+      "effects": 135,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 34,
+      "elapsed_ns": 1316834,
+      "target_calls": 45,
+      "effects": 135,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 35,
+      "elapsed_ns": 1125,
+      "target_calls": 46,
+      "effects": 138,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 35,
+      "elapsed_ns": 2238166,
+      "target_calls": 46,
+      "effects": 138,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 35,
+      "elapsed_ns": 1252333,
+      "target_calls": 46,
+      "effects": 138,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 36,
+      "elapsed_ns": 1000,
+      "target_calls": 47,
+      "effects": 141,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 36,
+      "elapsed_ns": 2183208,
+      "target_calls": 47,
+      "effects": 141,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 36,
+      "elapsed_ns": 1219042,
+      "target_calls": 47,
+      "effects": 141,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 37,
+      "elapsed_ns": 958,
+      "target_calls": 48,
+      "effects": 144,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 37,
+      "elapsed_ns": 2462042,
+      "target_calls": 48,
+      "effects": 144,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 37,
+      "elapsed_ns": 1234917,
+      "target_calls": 48,
+      "effects": 144,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 38,
+      "elapsed_ns": 1250,
+      "target_calls": 49,
+      "effects": 147,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 38,
+      "elapsed_ns": 2284083,
+      "target_calls": 49,
+      "effects": 147,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 38,
+      "elapsed_ns": 1275042,
+      "target_calls": 49,
+      "effects": 147,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 39,
+      "elapsed_ns": 1042,
+      "target_calls": 50,
+      "effects": 150,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 39,
+      "elapsed_ns": 2208250,
+      "target_calls": 50,
+      "effects": 150,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 39,
+      "elapsed_ns": 1228708,
+      "target_calls": 50,
+      "effects": 150,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 40,
+      "elapsed_ns": 1042,
+      "target_calls": 51,
+      "effects": 153,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 40,
+      "elapsed_ns": 2197166,
+      "target_calls": 51,
+      "effects": 153,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 40,
+      "elapsed_ns": 1213917,
+      "target_calls": 51,
+      "effects": 153,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 41,
+      "elapsed_ns": 1083,
+      "target_calls": 52,
+      "effects": 156,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 41,
+      "elapsed_ns": 2231708,
+      "target_calls": 52,
+      "effects": 156,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 41,
+      "elapsed_ns": 1323125,
+      "target_calls": 52,
+      "effects": 156,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 42,
+      "elapsed_ns": 958,
+      "target_calls": 53,
+      "effects": 159,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 42,
+      "elapsed_ns": 2198084,
+      "target_calls": 53,
+      "effects": 159,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 42,
+      "elapsed_ns": 1389042,
+      "target_calls": 53,
+      "effects": 159,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 43,
+      "elapsed_ns": 1084,
+      "target_calls": 54,
+      "effects": 162,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 43,
+      "elapsed_ns": 2277000,
+      "target_calls": 54,
+      "effects": 162,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 43,
+      "elapsed_ns": 1272166,
+      "target_calls": 54,
+      "effects": 162,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 44,
+      "elapsed_ns": 917,
+      "target_calls": 55,
+      "effects": 165,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 44,
+      "elapsed_ns": 2430209,
+      "target_calls": 55,
+      "effects": 165,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 44,
+      "elapsed_ns": 1288375,
+      "target_calls": 55,
+      "effects": 165,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 45,
+      "elapsed_ns": 1000,
+      "target_calls": 56,
+      "effects": 168,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 45,
+      "elapsed_ns": 2257958,
+      "target_calls": 56,
+      "effects": 168,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 45,
+      "elapsed_ns": 1274333,
+      "target_calls": 56,
+      "effects": 168,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 46,
+      "elapsed_ns": 958,
+      "target_calls": 57,
+      "effects": 171,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 46,
+      "elapsed_ns": 2572334,
+      "target_calls": 57,
+      "effects": 171,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 46,
+      "elapsed_ns": 1260334,
+      "target_calls": 57,
+      "effects": 171,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 47,
+      "elapsed_ns": 1041,
+      "target_calls": 58,
+      "effects": 174,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 47,
+      "elapsed_ns": 2507084,
+      "target_calls": 58,
+      "effects": 174,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 47,
+      "elapsed_ns": 1291334,
+      "target_calls": 58,
+      "effects": 174,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 48,
+      "elapsed_ns": 1125,
+      "target_calls": 59,
+      "effects": 177,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 48,
+      "elapsed_ns": 2226917,
+      "target_calls": 59,
+      "effects": 177,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 48,
+      "elapsed_ns": 1235750,
+      "target_calls": 59,
+      "effects": 177,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 49,
+      "elapsed_ns": 958,
+      "target_calls": 60,
+      "effects": 180,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 49,
+      "elapsed_ns": 2208500,
+      "target_calls": 60,
+      "effects": 180,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 49,
+      "elapsed_ns": 1225666,
+      "target_calls": 60,
+      "effects": 180,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 50,
+      "elapsed_ns": 1000,
+      "target_calls": 61,
+      "effects": 183,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 50,
+      "elapsed_ns": 2180459,
+      "target_calls": 61,
+      "effects": 183,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 50,
+      "elapsed_ns": 1526916,
+      "target_calls": 61,
+      "effects": 183,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 51,
+      "elapsed_ns": 875,
+      "target_calls": 62,
+      "effects": 186,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 51,
+      "elapsed_ns": 2219750,
+      "target_calls": 62,
+      "effects": 186,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 51,
+      "elapsed_ns": 1714125,
+      "target_calls": 62,
+      "effects": 186,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 52,
+      "elapsed_ns": 916,
+      "target_calls": 63,
+      "effects": 189,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 52,
+      "elapsed_ns": 2182500,
+      "target_calls": 63,
+      "effects": 189,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 52,
+      "elapsed_ns": 1603209,
+      "target_calls": 63,
+      "effects": 189,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 53,
+      "elapsed_ns": 917,
+      "target_calls": 64,
+      "effects": 192,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 53,
+      "elapsed_ns": 2460292,
+      "target_calls": 64,
+      "effects": 192,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 53,
+      "elapsed_ns": 1171167,
+      "target_calls": 64,
+      "effects": 192,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 54,
+      "elapsed_ns": 1125,
+      "target_calls": 65,
+      "effects": 195,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 54,
+      "elapsed_ns": 2185625,
+      "target_calls": 65,
+      "effects": 195,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 54,
+      "elapsed_ns": 1135500,
+      "target_calls": 65,
+      "effects": 195,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 55,
+      "elapsed_ns": 1042,
+      "target_calls": 66,
+      "effects": 198,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 55,
+      "elapsed_ns": 2436375,
+      "target_calls": 66,
+      "effects": 198,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 55,
+      "elapsed_ns": 1109833,
+      "target_calls": 66,
+      "effects": 198,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 56,
+      "elapsed_ns": 958,
+      "target_calls": 67,
+      "effects": 201,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 56,
+      "elapsed_ns": 2447875,
+      "target_calls": 67,
+      "effects": 201,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 56,
+      "elapsed_ns": 1186417,
+      "target_calls": 67,
+      "effects": 201,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 57,
+      "elapsed_ns": 1000,
+      "target_calls": 68,
+      "effects": 204,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 57,
+      "elapsed_ns": 2227542,
+      "target_calls": 68,
+      "effects": 204,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 57,
+      "elapsed_ns": 1138875,
+      "target_calls": 68,
+      "effects": 204,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 58,
+      "elapsed_ns": 1084,
+      "target_calls": 69,
+      "effects": 207,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 58,
+      "elapsed_ns": 2333542,
+      "target_calls": 69,
+      "effects": 207,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 58,
+      "elapsed_ns": 1121000,
+      "target_calls": 69,
+      "effects": 207,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 59,
+      "elapsed_ns": 1042,
+      "target_calls": 70,
+      "effects": 210,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 59,
+      "elapsed_ns": 2418666,
+      "target_calls": 70,
+      "effects": 210,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 59,
+      "elapsed_ns": 1167458,
+      "target_calls": 70,
+      "effects": 210,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 60,
+      "elapsed_ns": 1042,
+      "target_calls": 71,
+      "effects": 213,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 60,
+      "elapsed_ns": 2165750,
+      "target_calls": 71,
+      "effects": 213,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 60,
+      "elapsed_ns": 1187792,
+      "target_calls": 71,
+      "effects": 213,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 61,
+      "elapsed_ns": 958,
+      "target_calls": 72,
+      "effects": 216,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 61,
+      "elapsed_ns": 2198083,
+      "target_calls": 72,
+      "effects": 216,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 61,
+      "elapsed_ns": 1126208,
+      "target_calls": 72,
+      "effects": 216,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 62,
+      "elapsed_ns": 958,
+      "target_calls": 73,
+      "effects": 219,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 62,
+      "elapsed_ns": 2192500,
+      "target_calls": 73,
+      "effects": 219,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 62,
+      "elapsed_ns": 1111125,
+      "target_calls": 73,
+      "effects": 219,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 63,
+      "elapsed_ns": 1042,
+      "target_calls": 74,
+      "effects": 222,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 63,
+      "elapsed_ns": 2131583,
+      "target_calls": 74,
+      "effects": 222,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 63,
+      "elapsed_ns": 1157292,
+      "target_calls": 74,
+      "effects": 222,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 64,
+      "elapsed_ns": 958,
+      "target_calls": 75,
+      "effects": 225,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 64,
+      "elapsed_ns": 2170750,
+      "target_calls": 75,
+      "effects": 225,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 64,
+      "elapsed_ns": 1111625,
+      "target_calls": 75,
+      "effects": 225,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 65,
+      "elapsed_ns": 958,
+      "target_calls": 76,
+      "effects": 228,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 65,
+      "elapsed_ns": 2280917,
+      "target_calls": 76,
+      "effects": 228,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 65,
+      "elapsed_ns": 1135542,
+      "target_calls": 76,
+      "effects": 228,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 66,
+      "elapsed_ns": 1000,
+      "target_calls": 77,
+      "effects": 231,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 66,
+      "elapsed_ns": 2346500,
+      "target_calls": 77,
+      "effects": 231,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 66,
+      "elapsed_ns": 1183583,
+      "target_calls": 77,
+      "effects": 231,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 67,
+      "elapsed_ns": 1042,
+      "target_calls": 78,
+      "effects": 234,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 67,
+      "elapsed_ns": 2241667,
+      "target_calls": 78,
+      "effects": 234,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 67,
+      "elapsed_ns": 1172666,
+      "target_calls": 78,
+      "effects": 234,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 68,
+      "elapsed_ns": 1000,
+      "target_calls": 79,
+      "effects": 237,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 68,
+      "elapsed_ns": 2448125,
+      "target_calls": 79,
+      "effects": 237,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 68,
+      "elapsed_ns": 1111209,
+      "target_calls": 79,
+      "effects": 237,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 69,
+      "elapsed_ns": 1042,
+      "target_calls": 80,
+      "effects": 240,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 69,
+      "elapsed_ns": 2095584,
+      "target_calls": 80,
+      "effects": 240,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 69,
+      "elapsed_ns": 1151291,
+      "target_calls": 80,
+      "effects": 240,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 70,
+      "elapsed_ns": 1042,
+      "target_calls": 81,
+      "effects": 243,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 70,
+      "elapsed_ns": 2272916,
+      "target_calls": 81,
+      "effects": 243,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 70,
+      "elapsed_ns": 1147625,
+      "target_calls": 81,
+      "effects": 243,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 71,
+      "elapsed_ns": 1000,
+      "target_calls": 82,
+      "effects": 246,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 71,
+      "elapsed_ns": 2347042,
+      "target_calls": 82,
+      "effects": 246,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 71,
+      "elapsed_ns": 1128292,
+      "target_calls": 82,
+      "effects": 246,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 72,
+      "elapsed_ns": 1000,
+      "target_calls": 83,
+      "effects": 249,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 72,
+      "elapsed_ns": 2252459,
+      "target_calls": 83,
+      "effects": 249,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 72,
+      "elapsed_ns": 1181459,
+      "target_calls": 83,
+      "effects": 249,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 73,
+      "elapsed_ns": 1250,
+      "target_calls": 84,
+      "effects": 252,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 73,
+      "elapsed_ns": 2298417,
+      "target_calls": 84,
+      "effects": 252,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 73,
+      "elapsed_ns": 1122625,
+      "target_calls": 84,
+      "effects": 252,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 74,
+      "elapsed_ns": 1041,
+      "target_calls": 85,
+      "effects": 255,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 74,
+      "elapsed_ns": 2500041,
+      "target_calls": 85,
+      "effects": 255,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 74,
+      "elapsed_ns": 1160834,
+      "target_calls": 85,
+      "effects": 255,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 75,
+      "elapsed_ns": 1041,
+      "target_calls": 86,
+      "effects": 258,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 75,
+      "elapsed_ns": 2148708,
+      "target_calls": 86,
+      "effects": 258,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 75,
+      "elapsed_ns": 1273583,
+      "target_calls": 86,
+      "effects": 258,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 76,
+      "elapsed_ns": 1083,
+      "target_calls": 87,
+      "effects": 261,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 76,
+      "elapsed_ns": 2223625,
+      "target_calls": 87,
+      "effects": 261,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 76,
+      "elapsed_ns": 1139125,
+      "target_calls": 87,
+      "effects": 261,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 77,
+      "elapsed_ns": 1083,
+      "target_calls": 88,
+      "effects": 264,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 77,
+      "elapsed_ns": 2160000,
+      "target_calls": 88,
+      "effects": 264,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 77,
+      "elapsed_ns": 1135875,
+      "target_calls": 88,
+      "effects": 264,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 78,
+      "elapsed_ns": 1042,
+      "target_calls": 89,
+      "effects": 267,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 78,
+      "elapsed_ns": 2163917,
+      "target_calls": 89,
+      "effects": 267,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 78,
+      "elapsed_ns": 1155042,
+      "target_calls": 89,
+      "effects": 267,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 79,
+      "elapsed_ns": 1041,
+      "target_calls": 90,
+      "effects": 270,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 79,
+      "elapsed_ns": 2204208,
+      "target_calls": 90,
+      "effects": 270,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 79,
+      "elapsed_ns": 1153791,
+      "target_calls": 90,
+      "effects": 270,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 80,
+      "elapsed_ns": 1041,
+      "target_calls": 91,
+      "effects": 273,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 80,
+      "elapsed_ns": 2139791,
+      "target_calls": 91,
+      "effects": 273,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 80,
+      "elapsed_ns": 1220542,
+      "target_calls": 91,
+      "effects": 273,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 81,
+      "elapsed_ns": 1166,
+      "target_calls": 92,
+      "effects": 276,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 81,
+      "elapsed_ns": 2176916,
+      "target_calls": 92,
+      "effects": 276,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 81,
+      "elapsed_ns": 1138209,
+      "target_calls": 92,
+      "effects": 276,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 82,
+      "elapsed_ns": 1084,
+      "target_calls": 93,
+      "effects": 279,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 82,
+      "elapsed_ns": 2213917,
+      "target_calls": 93,
+      "effects": 279,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 82,
+      "elapsed_ns": 1135542,
+      "target_calls": 93,
+      "effects": 279,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 83,
+      "elapsed_ns": 958,
+      "target_calls": 94,
+      "effects": 282,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 83,
+      "elapsed_ns": 2129666,
+      "target_calls": 94,
+      "effects": 282,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 83,
+      "elapsed_ns": 1161458,
+      "target_calls": 94,
+      "effects": 282,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 84,
+      "elapsed_ns": 1000,
+      "target_calls": 95,
+      "effects": 285,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 84,
+      "elapsed_ns": 2414625,
+      "target_calls": 95,
+      "effects": 285,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 84,
+      "elapsed_ns": 1155292,
+      "target_calls": 95,
+      "effects": 285,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 85,
+      "elapsed_ns": 1000,
+      "target_calls": 96,
+      "effects": 288,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 85,
+      "elapsed_ns": 2851625,
+      "target_calls": 96,
+      "effects": 288,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 85,
+      "elapsed_ns": 1178667,
+      "target_calls": 96,
+      "effects": 288,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 86,
+      "elapsed_ns": 1083,
+      "target_calls": 97,
+      "effects": 291,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 86,
+      "elapsed_ns": 2183041,
+      "target_calls": 97,
+      "effects": 291,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 86,
+      "elapsed_ns": 1160959,
+      "target_calls": 97,
+      "effects": 291,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 87,
+      "elapsed_ns": 1000,
+      "target_calls": 98,
+      "effects": 294,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 87,
+      "elapsed_ns": 2359458,
+      "target_calls": 98,
+      "effects": 294,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 87,
+      "elapsed_ns": 1240125,
+      "target_calls": 98,
+      "effects": 294,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 88,
+      "elapsed_ns": 1084,
+      "target_calls": 99,
+      "effects": 297,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 88,
+      "elapsed_ns": 2184125,
+      "target_calls": 99,
+      "effects": 297,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 88,
+      "elapsed_ns": 1216209,
+      "target_calls": 99,
+      "effects": 297,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 89,
+      "elapsed_ns": 1042,
+      "target_calls": 100,
+      "effects": 300,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 89,
+      "elapsed_ns": 2202959,
+      "target_calls": 100,
+      "effects": 300,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 89,
+      "elapsed_ns": 1109708,
+      "target_calls": 100,
+      "effects": 300,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 90,
+      "elapsed_ns": 1000,
+      "target_calls": 101,
+      "effects": 303,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 90,
+      "elapsed_ns": 2236000,
+      "target_calls": 101,
+      "effects": 303,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 90,
+      "elapsed_ns": 1236792,
+      "target_calls": 101,
+      "effects": 303,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 91,
+      "elapsed_ns": 1125,
+      "target_calls": 102,
+      "effects": 306,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 91,
+      "elapsed_ns": 2208542,
+      "target_calls": 102,
+      "effects": 306,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 91,
+      "elapsed_ns": 1169125,
+      "target_calls": 102,
+      "effects": 306,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 92,
+      "elapsed_ns": 1042,
+      "target_calls": 103,
+      "effects": 309,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 92,
+      "elapsed_ns": 2176417,
+      "target_calls": 103,
+      "effects": 309,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 92,
+      "elapsed_ns": 1150916,
+      "target_calls": 103,
+      "effects": 309,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 93,
+      "elapsed_ns": 958,
+      "target_calls": 104,
+      "effects": 312,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 93,
+      "elapsed_ns": 2127333,
+      "target_calls": 104,
+      "effects": 312,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 93,
+      "elapsed_ns": 1161792,
+      "target_calls": 104,
+      "effects": 312,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 94,
+      "elapsed_ns": 1000,
+      "target_calls": 105,
+      "effects": 315,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 94,
+      "elapsed_ns": 2244042,
+      "target_calls": 105,
+      "effects": 315,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 94,
+      "elapsed_ns": 1124250,
+      "target_calls": 105,
+      "effects": 315,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 95,
+      "elapsed_ns": 916,
+      "target_calls": 106,
+      "effects": 318,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 95,
+      "elapsed_ns": 2299708,
+      "target_calls": 106,
+      "effects": 318,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 95,
+      "elapsed_ns": 1206000,
+      "target_calls": 106,
+      "effects": 318,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 96,
+      "elapsed_ns": 1125,
+      "target_calls": 107,
+      "effects": 321,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 96,
+      "elapsed_ns": 2469666,
+      "target_calls": 107,
+      "effects": 321,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 96,
+      "elapsed_ns": 1130667,
+      "target_calls": 107,
+      "effects": 321,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 97,
+      "elapsed_ns": 959,
+      "target_calls": 108,
+      "effects": 324,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 97,
+      "elapsed_ns": 2201250,
+      "target_calls": 108,
+      "effects": 324,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 97,
+      "elapsed_ns": 1137458,
+      "target_calls": 108,
+      "effects": 324,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 98,
+      "elapsed_ns": 1083,
+      "target_calls": 109,
+      "effects": 327,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 98,
+      "elapsed_ns": 2204208,
+      "target_calls": 109,
+      "effects": 327,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 98,
+      "elapsed_ns": 1128291,
+      "target_calls": 109,
+      "effects": 327,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "python_reference",
+      "index": 99,
+      "elapsed_ns": 1000,
+      "target_calls": 110,
+      "effects": 330,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dataoad_sqlite",
+      "index": 99,
+      "elapsed_ns": 2194125,
+      "target_calls": 110,
+      "effects": 330,
+      "observation": "CONFIRMED"
+    },
+    {
+      "lane": "dispatchguard_callable",
+      "index": 99,
+      "elapsed_ns": 1143167,
+      "target_calls": 110,
+      "effects": 330,
+      "observation": "SUCCEEDED"
+    }
+  ]
+}

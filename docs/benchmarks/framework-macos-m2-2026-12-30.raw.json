@@ -1,0 +1,1462 @@
+{
+  "schema": 1,
+  "kind": "framework_raw_samples",
+  "environment": {
+    "platform": "macOS-27.3-arm64-arm-64bit",
+    "machine": "arm64",
+    "python": "3.11.15",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "sqlite": "3.53.4",
+    "source_revision": "51d3456c3cebe568e950a6f2560907010345d047",
+    "source_dirty": true,
+    "extension_sha256": "7747533855f7094275c08578d07292bef21c359b8b5491337a0077b4c45023d9",
+    "pydantic_ai_slim": "2.84.0"
+  },
+  "manifest": {
+    "schema": 1,
+    "checked_on": "2026-12-30",
+    "comparators": {
+      "dataoad": {
+        "repository": "https://github.com/getdatoad/datoad",
+        "revision": "c259001214f42632f6a20ff0e21fa1f8bf1ab798",
+        "version": "0.1.0",
+        "license": "Apache-2.0",
+        "python": ">=3.11",
+        "role": "test-only local action baseline",
+        "source": "pyproject.toml, README.md, dataoad/action.py"
+      },
+      "mcphub": {
+        "repository": "https://github.com/samanhappy/mcphub",
+        "revision": "af22a7689b3f6e235a148a675d74d29e4eacc124",
+        "license": "Apache-2.0",
+        "node": ">=22.0.0",
+        "package_manager": "pnpm@10.34.9",
+        "role": "test-only loopback MCP gateway with bearer authentication",
+        "source": "package.json, docs/api-reference/mcp-http.mdx"
+      },
+      "mcp_python_sdk": {
+        "distribution": "mcp",
+        "version": "2.4.0",
+        "license": "MIT",
+        "role": "direct and DispatchGuard MCP transport lanes"
+      },
+      "pydantic_ai_slim": {
+        "distribution": "pydantic-ai-slim",
+        "version": "2.84.0",
+        "license": "MIT",
+        "role": "provider-free FunctionModel direct and guarded lanes"
+      }
+    }
+  },
+  "warmup": 10,
+  "samples_per_lane": 100,
+  "fixture": {
+    "arguments": {
+      "amount": 3
+    },
+    "model": "fixed FunctionModel tool call then done",
+    "fixture_sha256": "61edf153d280de65986a9451967b35df3739300ae66204c641250ac4ffc6c2da"
+  },
+  "rows": [
+    {
+      "lane": "pydantic_direct",
+      "index": 0,
+      "elapsed_ns": 6396541,
+      "target_calls": 11,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 0,
+      "elapsed_ns": 9355708,
+      "target_calls": 11,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 1,
+      "elapsed_ns": 7667875,
+      "target_calls": 12,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 1,
+      "elapsed_ns": 11292958,
+      "target_calls": 12,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 2,
+      "elapsed_ns": 7992959,
+      "target_calls": 13,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 2,
+      "elapsed_ns": 12514541,
+      "target_calls": 13,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 3,
+      "elapsed_ns": 7014500,
+      "target_calls": 14,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 3,
+      "elapsed_ns": 13425458,
+      "target_calls": 14,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 4,
+      "elapsed_ns": 9129208,
+      "target_calls": 15,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 4,
+      "elapsed_ns": 12772917,
+      "target_calls": 15,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 5,
+      "elapsed_ns": 9739708,
+      "target_calls": 16,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 5,
+      "elapsed_ns": 13665583,
+      "target_calls": 16,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 6,
+      "elapsed_ns": 6936375,
+      "target_calls": 17,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 6,
+      "elapsed_ns": 12364542,
+      "target_calls": 17,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 7,
+      "elapsed_ns": 5005041,
+      "target_calls": 18,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 7,
+      "elapsed_ns": 10738208,
+      "target_calls": 18,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 8,
+      "elapsed_ns": 7487584,
+      "target_calls": 19,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 8,
+      "elapsed_ns": 12941834,
+      "target_calls": 19,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 9,
+      "elapsed_ns": 7461625,
+      "target_calls": 20,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 9,
+      "elapsed_ns": 12368167,
+      "target_calls": 20,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 10,
+      "elapsed_ns": 7909250,
+      "target_calls": 21,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 10,
+      "elapsed_ns": 10888500,
+      "target_calls": 21,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 11,
+      "elapsed_ns": 6831500,
+      "target_calls": 22,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 11,
+      "elapsed_ns": 12363542,
+      "target_calls": 22,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 12,
+      "elapsed_ns": 7987667,
+      "target_calls": 23,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 12,
+      "elapsed_ns": 13041250,
+      "target_calls": 23,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 13,
+      "elapsed_ns": 7596041,
+      "target_calls": 24,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 13,
+      "elapsed_ns": 12579916,
+      "target_calls": 24,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 14,
+      "elapsed_ns": 6658417,
+      "target_calls": 25,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 14,
+      "elapsed_ns": 13260375,
+      "target_calls": 25,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 15,
+      "elapsed_ns": 8961083,
+      "target_calls": 26,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 15,
+      "elapsed_ns": 15411625,
+      "target_calls": 26,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 16,
+      "elapsed_ns": 8363000,
+      "target_calls": 27,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 16,
+      "elapsed_ns": 16230583,
+      "target_calls": 27,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 17,
+      "elapsed_ns": 7333166,
+      "target_calls": 28,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 17,
+      "elapsed_ns": 8396000,
+      "target_calls": 28,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 18,
+      "elapsed_ns": 7091459,
+      "target_calls": 29,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 18,
+      "elapsed_ns": 21741084,
+      "target_calls": 29,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 19,
+      "elapsed_ns": 5178000,
+      "target_calls": 30,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 19,
+      "elapsed_ns": 9490875,
+      "target_calls": 30,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 20,
+      "elapsed_ns": 5100875,
+      "target_calls": 31,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 20,
+      "elapsed_ns": 10938666,
+      "target_calls": 31,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 21,
+      "elapsed_ns": 4616458,
+      "target_calls": 32,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 21,
+      "elapsed_ns": 8794334,
+      "target_calls": 32,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 22,
+      "elapsed_ns": 4058458,
+      "target_calls": 33,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 22,
+      "elapsed_ns": 8214625,
+      "target_calls": 33,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 23,
+      "elapsed_ns": 6783250,
+      "target_calls": 34,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 23,
+      "elapsed_ns": 13198917,
+      "target_calls": 34,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 24,
+      "elapsed_ns": 5187292,
+      "target_calls": 35,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 24,
+      "elapsed_ns": 10230916,
+      "target_calls": 35,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 25,
+      "elapsed_ns": 7992500,
+      "target_calls": 36,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 25,
+      "elapsed_ns": 18636292,
+      "target_calls": 36,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 26,
+      "elapsed_ns": 11964084,
+      "target_calls": 37,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 26,
+      "elapsed_ns": 12747959,
+      "target_calls": 37,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 27,
+      "elapsed_ns": 10375083,
+      "target_calls": 38,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 27,
+      "elapsed_ns": 16320291,
+      "target_calls": 38,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 28,
+      "elapsed_ns": 8773166,
+      "target_calls": 39,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 28,
+      "elapsed_ns": 14706458,
+      "target_calls": 39,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 29,
+      "elapsed_ns": 6777667,
+      "target_calls": 40,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 29,
+      "elapsed_ns": 12808541,
+      "target_calls": 40,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 30,
+      "elapsed_ns": 8105584,
+      "target_calls": 41,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 30,
+      "elapsed_ns": 10397584,
+      "target_calls": 41,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 31,
+      "elapsed_ns": 4850375,
+      "target_calls": 42,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 31,
+      "elapsed_ns": 11136375,
+      "target_calls": 42,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 32,
+      "elapsed_ns": 4440209,
+      "target_calls": 43,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 32,
+      "elapsed_ns": 10532750,
+      "target_calls": 43,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 33,
+      "elapsed_ns": 8272417,
+      "target_calls": 44,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 33,
+      "elapsed_ns": 14668417,
+      "target_calls": 44,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 34,
+      "elapsed_ns": 9530959,
+      "target_calls": 45,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 34,
+      "elapsed_ns": 10362250,
+      "target_calls": 45,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 35,
+      "elapsed_ns": 6652291,
+      "target_calls": 46,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 35,
+      "elapsed_ns": 10645417,
+      "target_calls": 46,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 36,
+      "elapsed_ns": 7109666,
+      "target_calls": 47,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 36,
+      "elapsed_ns": 8907459,
+      "target_calls": 47,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 37,
+      "elapsed_ns": 5546792,
+      "target_calls": 48,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 37,
+      "elapsed_ns": 9646583,
+      "target_calls": 48,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 38,
+      "elapsed_ns": 5132375,
+      "target_calls": 49,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 38,
+      "elapsed_ns": 7013083,
+      "target_calls": 49,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 39,
+      "elapsed_ns": 3874166,
+      "target_calls": 50,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 39,
+      "elapsed_ns": 7411083,
+      "target_calls": 50,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 40,
+      "elapsed_ns": 5416250,
+      "target_calls": 51,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 40,
+      "elapsed_ns": 8806458,
+      "target_calls": 51,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 41,
+      "elapsed_ns": 5937625,
+      "target_calls": 52,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 41,
+      "elapsed_ns": 13880792,
+      "target_calls": 52,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 42,
+      "elapsed_ns": 9679875,
+      "target_calls": 53,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 42,
+      "elapsed_ns": 14662333,
+      "target_calls": 53,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 43,
+      "elapsed_ns": 6078209,
+      "target_calls": 54,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 43,
+      "elapsed_ns": 8978750,
+      "target_calls": 54,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 44,
+      "elapsed_ns": 5020041,
+      "target_calls": 55,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 44,
+      "elapsed_ns": 8781291,
+      "target_calls": 55,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 45,
+      "elapsed_ns": 4375042,
+      "target_calls": 56,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 45,
+      "elapsed_ns": 7556792,
+      "target_calls": 56,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 46,
+      "elapsed_ns": 4184666,
+      "target_calls": 57,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 46,
+      "elapsed_ns": 7203000,
+      "target_calls": 57,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 47,
+      "elapsed_ns": 4603708,
+      "target_calls": 58,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 47,
+      "elapsed_ns": 7782833,
+      "target_calls": 58,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 48,
+      "elapsed_ns": 4618708,
+      "target_calls": 59,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 48,
+      "elapsed_ns": 23904000,
+      "target_calls": 59,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 49,
+      "elapsed_ns": 4875667,
+      "target_calls": 60,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 49,
+      "elapsed_ns": 7265750,
+      "target_calls": 60,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 50,
+      "elapsed_ns": 5157083,
+      "target_calls": 61,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 50,
+      "elapsed_ns": 6889166,
+      "target_calls": 61,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 51,
+      "elapsed_ns": 4338167,
+      "target_calls": 62,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 51,
+      "elapsed_ns": 8762834,
+      "target_calls": 62,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 52,
+      "elapsed_ns": 4241542,
+      "target_calls": 63,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 52,
+      "elapsed_ns": 6445583,
+      "target_calls": 63,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 53,
+      "elapsed_ns": 5050916,
+      "target_calls": 64,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 53,
+      "elapsed_ns": 6496125,
+      "target_calls": 64,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 54,
+      "elapsed_ns": 4687792,
+      "target_calls": 65,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 54,
+      "elapsed_ns": 6627375,
+      "target_calls": 65,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 55,
+      "elapsed_ns": 3979750,
+      "target_calls": 66,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 55,
+      "elapsed_ns": 6603041,
+      "target_calls": 66,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 56,
+      "elapsed_ns": 4000958,
+      "target_calls": 67,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 56,
+      "elapsed_ns": 6370375,
+      "target_calls": 67,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 57,
+      "elapsed_ns": 3780708,
+      "target_calls": 68,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 57,
+      "elapsed_ns": 6906500,
+      "target_calls": 68,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 58,
+      "elapsed_ns": 3805792,
+      "target_calls": 69,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 58,
+      "elapsed_ns": 5888083,
+      "target_calls": 69,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 59,
+      "elapsed_ns": 4104333,
+      "target_calls": 70,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 59,
+      "elapsed_ns": 6455417,
+      "target_calls": 70,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 60,
+      "elapsed_ns": 3926834,
+      "target_calls": 71,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 60,
+      "elapsed_ns": 7326791,
+      "target_calls": 71,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 61,
+      "elapsed_ns": 4406917,
+      "target_calls": 72,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 61,
+      "elapsed_ns": 6324959,
+      "target_calls": 72,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 62,
+      "elapsed_ns": 4540958,
+      "target_calls": 73,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 62,
+      "elapsed_ns": 6480500,
+      "target_calls": 73,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 63,
+      "elapsed_ns": 3738209,
+      "target_calls": 74,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 63,
+      "elapsed_ns": 7421625,
+      "target_calls": 74,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 64,
+      "elapsed_ns": 4291458,
+      "target_calls": 75,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 64,
+      "elapsed_ns": 7651250,
+      "target_calls": 75,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 65,
+      "elapsed_ns": 4498375,
+      "target_calls": 76,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 65,
+      "elapsed_ns": 6969750,
+      "target_calls": 76,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 66,
+      "elapsed_ns": 4218458,
+      "target_calls": 77,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 66,
+      "elapsed_ns": 7266042,
+      "target_calls": 77,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 67,
+      "elapsed_ns": 3882000,
+      "target_calls": 78,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 67,
+      "elapsed_ns": 6391250,
+      "target_calls": 78,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 68,
+      "elapsed_ns": 4343125,
+      "target_calls": 79,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 68,
+      "elapsed_ns": 6611666,
+      "target_calls": 79,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 69,
+      "elapsed_ns": 3936000,
+      "target_calls": 80,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 69,
+      "elapsed_ns": 6651000,
+      "target_calls": 80,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 70,
+      "elapsed_ns": 3926583,
+      "target_calls": 81,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 70,
+      "elapsed_ns": 6327583,
+      "target_calls": 81,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 71,
+      "elapsed_ns": 4280292,
+      "target_calls": 82,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 71,
+      "elapsed_ns": 6184292,
+      "target_calls": 82,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 72,
+      "elapsed_ns": 3822584,
+      "target_calls": 83,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 72,
+      "elapsed_ns": 6185250,
+      "target_calls": 83,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 73,
+      "elapsed_ns": 3822000,
+      "target_calls": 84,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 73,
+      "elapsed_ns": 6344625,
+      "target_calls": 84,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 74,
+      "elapsed_ns": 3863667,
+      "target_calls": 85,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 74,
+      "elapsed_ns": 6194875,
+      "target_calls": 85,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 75,
+      "elapsed_ns": 4141916,
+      "target_calls": 86,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 75,
+      "elapsed_ns": 6674625,
+      "target_calls": 86,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 76,
+      "elapsed_ns": 5156583,
+      "target_calls": 87,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 76,
+      "elapsed_ns": 6307250,
+      "target_calls": 87,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 77,
+      "elapsed_ns": 3960542,
+      "target_calls": 88,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 77,
+      "elapsed_ns": 6815250,
+      "target_calls": 88,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 78,
+      "elapsed_ns": 4400250,
+      "target_calls": 89,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 78,
+      "elapsed_ns": 6238583,
+      "target_calls": 89,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 79,
+      "elapsed_ns": 4395666,
+      "target_calls": 90,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 79,
+      "elapsed_ns": 5952917,
+      "target_calls": 90,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 80,
+      "elapsed_ns": 3862833,
+      "target_calls": 91,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 80,
+      "elapsed_ns": 7031459,
+      "target_calls": 91,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 81,
+      "elapsed_ns": 4062208,
+      "target_calls": 92,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 81,
+      "elapsed_ns": 6647250,
+      "target_calls": 92,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 82,
+      "elapsed_ns": 4428875,
+      "target_calls": 93,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 82,
+      "elapsed_ns": 6482833,
+      "target_calls": 93,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 83,
+      "elapsed_ns": 5330750,
+      "target_calls": 94,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 83,
+      "elapsed_ns": 9020958,
+      "target_calls": 94,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 84,
+      "elapsed_ns": 6814666,
+      "target_calls": 95,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 84,
+      "elapsed_ns": 13217000,
+      "target_calls": 95,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 85,
+      "elapsed_ns": 4647375,
+      "target_calls": 96,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 85,
+      "elapsed_ns": 7958584,
+      "target_calls": 96,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 86,
+      "elapsed_ns": 4766541,
+      "target_calls": 97,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 86,
+      "elapsed_ns": 7377625,
+      "target_calls": 97,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 87,
+      "elapsed_ns": 4340667,
+      "target_calls": 98,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 87,
+      "elapsed_ns": 6487292,
+      "target_calls": 98,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 88,
+      "elapsed_ns": 3850000,
+      "target_calls": 99,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 88,
+      "elapsed_ns": 6093709,
+      "target_calls": 99,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 89,
+      "elapsed_ns": 3943542,
+      "target_calls": 100,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 89,
+      "elapsed_ns": 6347958,
+      "target_calls": 100,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 90,
+      "elapsed_ns": 3916042,
+      "target_calls": 101,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 90,
+      "elapsed_ns": 6111167,
+      "target_calls": 101,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 91,
+      "elapsed_ns": 3923750,
+      "target_calls": 102,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 91,
+      "elapsed_ns": 6228833,
+      "target_calls": 102,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 92,
+      "elapsed_ns": 3905958,
+      "target_calls": 103,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 92,
+      "elapsed_ns": 6745625,
+      "target_calls": 103,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 93,
+      "elapsed_ns": 3877000,
+      "target_calls": 104,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 93,
+      "elapsed_ns": 6506042,
+      "target_calls": 104,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 94,
+      "elapsed_ns": 3751792,
+      "target_calls": 105,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 94,
+      "elapsed_ns": 6115958,
+      "target_calls": 105,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 95,
+      "elapsed_ns": 3915084,
+      "target_calls": 106,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 95,
+      "elapsed_ns": 6412542,
+      "target_calls": 106,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 96,
+      "elapsed_ns": 3834917,
+      "target_calls": 107,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 96,
+      "elapsed_ns": 6119125,
+      "target_calls": 107,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 97,
+      "elapsed_ns": 3684250,
+      "target_calls": 108,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 97,
+      "elapsed_ns": 6012375,
+      "target_calls": 108,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 98,
+      "elapsed_ns": 4253625,
+      "target_calls": 109,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 98,
+      "elapsed_ns": 6083458,
+      "target_calls": 109,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_direct",
+      "index": 99,
+      "elapsed_ns": 3917292,
+      "target_calls": 110,
+      "observation": "done"
+    },
+    {
+      "lane": "pydantic_guarded",
+      "index": 99,
+      "elapsed_ns": 6142666,
+      "target_calls": 110,
+      "observation": "done"
+    }
+  ]
+}

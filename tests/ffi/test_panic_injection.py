@@ -22,6 +22,7 @@ def test_panics_are_typed_and_recovered(tmp_path: Path) -> None:
     with pytest.raises(_native.PanicContainedError) as registration:
         runtime.inject_panic_registration(contract)
     assert registration.value.code == "PANIC_CONTAINED"
+    assert "ffi-canary-never-store" not in str(registration.value)
     runtime.register(contract, ["alice"])
     with pytest.raises(_native.PanicContainedError) as before:
         runtime.inject_panic_before()
@@ -73,11 +74,13 @@ def test_mcp_post_dispatch_panic_is_unknown_and_redacted(tmp_path: Path) -> None
     with pytest.raises(_native.UnknownOutcomeError) as error:
         runtime.inject_panic_after(permit)
     assert error.value.code == "UNKNOWN_AFTER_DISPATCH" and error.value.unknown
+    assert error.value.do_not_retry is True
     assert "MCP_PANIC_CANARY" not in str(error.value)
     recovered = _native.NativeRuntime(str(tmp_path / "journal.sqlite"), "key-1", str(key), [])
     recovered.register_mcp_contract(contract, ["alice"], [])
-    with pytest.raises(_native.DispatchDeniedError):
+    with pytest.raises(_native.DispatchDeniedError) as blocked:
         recovered.begin("server/tool", b"{}", "scope", "alice", "agent", "tenant")
+    assert blocked.value.code == "UNRESOLVED_PRIOR_ACTION"
 
 
 def test_new_audit_binding_releases_gil_during_blocking_core_work(tmp_path: Path) -> None:

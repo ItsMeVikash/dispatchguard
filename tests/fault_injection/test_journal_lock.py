@@ -36,9 +36,10 @@ def test_lock_fails_closed(tmp_path: Path) -> None:
         assert locker.stdout is not None
         assert locker.stdout.readline().strip() == "locked"
         with pytest.raises(JournalUnavailableError) as error:
-            asyncio.run(runtime.invoke("tool", {"value": 1},
+            asyncio.run(runtime.invoke("tool", {"value": 1, "secret": "LOCK_CANARY_48d"},
                                        HostContext("alice", "agent", "tenant")))
         assert error.value.code == "JOURNAL_UNAVAILABLE"
+        assert "LOCK_CANARY_48d" not in str(error.value)
     finally:
         locker.terminate()
         locker.wait(timeout=5)

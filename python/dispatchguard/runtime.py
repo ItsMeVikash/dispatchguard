@@ -53,6 +53,12 @@ class ApprovalRequest:
 
 
 @dataclass(frozen=True)
+class ResultError:
+    category: str
+    code: str | None
+
+
+@dataclass(frozen=True)
 class InvocationResult:
     invocation_id: str
     state: str
@@ -68,6 +74,10 @@ class InvocationResult:
     effect_uncertain: bool = False
     do_not_retry: bool = False
     model_message: str | None = None
+    outcome_certainty: str | None = None
+    evidence: str | None = None
+    error: ResultError | None = None
+    audit_event_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -98,6 +108,7 @@ class _McpServer:
 
 def _result(native: Any, value: Any | None) -> InvocationResult:
     request = native.approval_request
+    native_error = native.error
     return InvocationResult(
         invocation_id=native.invocation_id, state=native.state,
         retry_decision=native.retry_decision, unknown=native.unknown,
@@ -110,6 +121,10 @@ def _result(native: Any, value: Any | None) -> InvocationResult:
         effect_uncertain=native.effect_uncertain,
         do_not_retry=native.do_not_retry,
         model_message=native.model_message,
+        outcome_certainty=native.outcome_certainty,
+        evidence=native.evidence,
+        error=ResultError(*native_error) if native_error is not None else None,
+        audit_event_id=native.audit_event_id,
     )
 
 
@@ -294,7 +309,8 @@ class Runtime:
             trusted = HostContext(data["principal_id"], data["agent_id"],
                                   data["tenant_id"], data["metadata"],
                                   intent_id=data.get("intent_id"),
-                                  session_id=data.get("session_id"))
+                                  session_id=data.get("session_id"),
+                                  correlation_id=data.get("correlation_id"))
             validated: dict[str, Any] = json.loads(arguments_json)
             return callback(trusted, contract, validated, trusted.metadata)
 
@@ -465,7 +481,8 @@ class Runtime:
                 trusted = HostContext(data["principal_id"], data["agent_id"],
                                       data["tenant_id"], data["metadata"],
                                       intent_id=data.get("intent_id"),
-                                      session_id=data.get("session_id"))
+                                      session_id=data.get("session_id"),
+                                      correlation_id=data.get("correlation_id"))
                 validated: dict[str, Any] = json.loads(arguments_json)
                 return policy(trusted, contract, validated, trusted.metadata)
         try:
@@ -667,7 +684,7 @@ class Runtime:
         try:
             retry = await asyncio.to_thread(self._native.authorize_mcp_retry, previous,
                 encoded, scope, context.principal_id, context.agent_id, context.tenant_id,
-                metadata, context.intent_id, context.session_id)
+                metadata, context.intent_id, context.session_id, context.correlation_id)
         except Exception:  # noqa: BLE001 - no retry permit means no new network write
             return _result(prior_result, None), False
         delivery_key = await asyncio.to_thread(self._native.mcp_delivery_key, retry)
@@ -753,18 +770,18 @@ class Runtime:
                     raise RuntimeError("native and Python tool registries differ")
                 decision = self._native.preflight_resume(invocation_id, token or "", encoded, "",
                     context.principal_id, context.agent_id, context.tenant_id, metadata,
-                    context.intent_id, context.session_id)
+                    context.intent_id, context.session_id, context.correlation_id)
                 return decision, ""
             scope = (self._scope(registered, json.loads(encoded), context)
                      if registered is not None else "default-principal\x00" + context.principal_id)
             if invocation_id is None:
                 decision = self._native.preflight(tool_id, encoded, scope,
                     context.principal_id, context.agent_id, context.tenant_id, metadata,
-                    context.intent_id, context.session_id)
+                    context.intent_id, context.session_id, context.correlation_id)
             else:
                 decision = self._native.preflight_resume(invocation_id, token or "", encoded, scope,
                     context.principal_id, context.agent_id, context.tenant_id, metadata,
-                    context.intent_id, context.session_id)
+                    context.intent_id, context.session_id, context.correlation_id)
             return decision, scope
 
         submission = self._preflight.submit(preflight_job)
@@ -816,7 +833,7 @@ class Runtime:
             final = asyncio.create_task(asyncio.to_thread(self._native.finish_preflight,
                 preflight, lease, encoded, scope, context.principal_id, context.agent_id,
                 context.tenant_id, int(self._remaining(deadline) * 1000), metadata, token,
-                context.intent_id, context.session_id))
+                context.intent_id, context.session_id, context.correlation_id))
             interrupted: str | None = None
             try:
                 decision = await asyncio.wait_for(asyncio.shield(final), self._remaining(deadline))

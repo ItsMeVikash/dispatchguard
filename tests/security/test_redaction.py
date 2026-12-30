@@ -39,7 +39,8 @@ def test_canaries_stay_out_of_journal_audit_logs_and_errors(
         scope_key_fn_identifier="fail-scope:v1",
     ), target, allowed_principals={"alice"},
         scope_key=lambda arguments: str(arguments["fail"]))
-    context = HostContext("alice", "agent", "tenant")
+    correlation_canary = "CORRELATION_SECRET_40dd"
+    context = HostContext("alice", "agent", "tenant", correlation_id=correlation_canary)
     arguments = {"secret": argument_canary,
                  "headers": {"Authorization": header_canary}, "fail": False}
     success = asyncio.run(runtime.invoke("tool", arguments, context))
@@ -47,14 +48,17 @@ def test_canaries_stay_out_of_journal_audit_logs_and_errors(
     arguments["fail"] = True
     failure = asyncio.run(runtime.invoke("tool", arguments, context))
     assert failure.state == "FAILED_REPORTED"
+    assert failure.outcome_certainty == "REPORTED_FAILURE"
+    assert failure.error is not None
     blocked = asyncio.run(runtime.invoke("tool", arguments, context))
     assert blocked.state == "DENIED"
     diagnostics = json.dumps([success.audit_event, failure.audit_event])
-    diagnostics += repr(blocked) + caplog.text
+    diagnostics += repr(success.error) + repr(failure.error) + repr(blocked) + caplog.text
     connection = sqlite3.connect(tmp_path / "journal.sqlite")
     for table in ("invocations", "unresolved_actions"):
         diagnostics += repr(connection.execute(f"SELECT * FROM {table}").fetchall())
-    for canary in (argument_canary, header_canary, error_canary, output_canary, contract_canary):
+    for canary in (argument_canary, header_canary, error_canary, output_canary,
+                   contract_canary, correlation_canary):
         assert canary not in diagnostics
 
 

@@ -24,6 +24,7 @@ from .contract import ContractHashes, Idempotency, RetryPolicy, ToolContract
 from .runtime import (
     ApprovalRequest,
     InvocationResult,
+    ResultError,
     Runtime,
 )
 
@@ -47,6 +48,7 @@ __all__ = [
     "McpServerConfig",
     "McpToolPolicy",
     "PanicContainedError",
+    "ResultError",
     "RetryPolicy",
     "Runtime",
     "ToolContract",

@@ -28,13 +28,14 @@ hashes = runtime.register(
     scope_key=lambda arguments: str(arguments["item"]),
 )
 result = asyncio.run(runtime.invoke(
-    "lookup", {"item": "abc"}, HostContext("alice", "agent", "tenant")
+    "lookup", {"item": "abc"},
+    HostContext("alice", "agent", "tenant", correlation_id="request-123")
 ))
-print(result.state)
+print(result.state, result.outcome_certainty, result.audit_event_id)
 print(hashes.server_structural_hash)
 ```
 
-`HostContext`, registration, and the scope function must come from trusted host code. A custom scope function requires a stable developer-assigned identifier in the contract. The three hashes describe structural, semantic, and local contract fields; they do not validate server behavior. Do not derive trusted fields from model text. A local cancellation does not stop a remote effect performed by the callable.
+`HostContext`, registration, and the scope function must come from trusted host code. The optional correlation ID reaches host policy callbacks but grants no identity or approval authority. The `outcome_certainty`, `evidence`, `error`, and `audit_event_id` fields are described in the [public result contract](docs/public-result-contract.md); an audit ID does not prove external delivery. A custom scope function requires a stable developer-assigned identifier in the contract. The three hashes describe structural, semantic, and local contract fields; they do not validate server behavior. Do not derive trusted fields from model text. A local cancellation does not stop a remote effect performed by the callable.
 
 The [callable limits guide](docs/callable-limits.md) describes finite per-runtime capacities and deadlines, optional trusted `HostContext.deadline`, and output withholding. Returned Python objects must encode as strict JSON to be exposed. A completed callable can return `SUCCEEDED` with `output_withheld=True` and no value when output exceeds the cap or cannot be encoded; this preserves the execution outcome. Expiry or caller cancellation after dispatch keeps `unknown=True` and can leave an unresolved effectful action. A local cancellation cannot roll back an effect already performed by a callable.
 
@@ -63,3 +64,5 @@ async def run_guarded(runtime, model, authenticated_session):
 The wrapper admits only its allowlisted toolset, validates raw tool JSON when Pydantic supplies it, and sends every executable parsed call through `Runtime.invoke`. Ambiguous outcomes reach the model as redacted structured results with explicit uncertainty; an unresolved effectful action remains guarded even if the model asks again. Pydantic may reject malformed syntax before the hook, and providers that supply only parsed dicts cannot have their original JSON bytes checked. Approval waits use host-authenticated `Runtime.resume`, and cancellation does not stop a possible downstream effect. See the [Pydantic AI adapter guide](docs/adapters/pydantic-ai.md) for deferral, limits, and current evidence.
 
 The host audit sink calls `await runtime.drain_audit(tenant_id)`, delivers each redacted event durably, and then calls `await runtime.ack_audit(tenant_id, event_ids)`. `await runtime.audit_health()` reports spool capacity and degraded delivery. Restart requires the same root key and key ID; key rotation is not implemented. See [the audit guide](docs/audit.md).
+
+The [threat model](docs/threat-model.md) and [benchmark evidence record](docs/benchmarks/README.md) describe current boundaries and local measurements. A feature-gated local check probe measured the PRD §15.3 ceiling on one reference Mac; the selected callable, framework, and loopback MCP latency lanes have raw records. Comparator feature parity, cross-platform current-binary evidence, external provider behavior, and release gates remain open. These local results do not establish production readiness.

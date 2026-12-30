@@ -124,6 +124,7 @@ mod tests {
             metadata: Value::Null,
             intent_id: Some("intent".into()),
             session_id: None,
+            correlation_id: None,
         }
     }
 
@@ -160,6 +161,18 @@ mod tests {
         assert_eq!(left.arguments_hmac(), reordered.arguments_hmac());
         assert_eq!(left.key_bytes(), changed.key_bytes());
         assert_ne!(left.arguments_hmac(), changed.arguments_hmac());
+        let mut correlated = context();
+        correlated.correlation_id = Some("private-correlation-canary".into());
+        let with_correlation = IdempotencyBinding::derive(
+            &root,
+            runtime,
+            &correlated,
+            &tool,
+            &serde_json::json!({"b":2,"a":1}),
+        )
+        .unwrap();
+        assert_eq!(left.key_bytes(), with_correlation.key_bytes());
+        assert_eq!(left.arguments_hmac(), with_correlation.arguments_hmac());
     }
 
     #[test]

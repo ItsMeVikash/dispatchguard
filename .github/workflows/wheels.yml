@@ -34,6 +34,9 @@ jobs:
           args: --release --out dist
           target: ${{ matrix.target }}
           manylinux: auto
+      - name: Check release wheel contents
+        shell: bash
+        run: python tests/benchmarks/check_wheel.py dist/*.whl
       - name: Clean install and full Python suite with minimum and latest MCP SDK
         shell: bash
         run: |

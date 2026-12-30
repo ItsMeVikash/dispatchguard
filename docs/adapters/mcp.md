@@ -1,5 +1,7 @@
 # MCP adapter: local implementation profile
 
+The host-facing result now exposes the core's redacted `evidence` and `outcome_certainty` directly, plus a normalized error category and constructed audit event ID; see the [public result contract](../public-result-contract.md). The transport evidence labels in the table below are adapter inputs; the result's stable core codes include `PROVEN_LOCAL`, `SERVER_REJECTED`, and `TOOL_REPORTED_ERROR`. `isError` remains `FAILED_REPORTED`, and that report can have uncertain effect.
+
 The MCP adapter was implemented in the `fault-ffi-mcp-adapter` OpenSpec change. It uses the official Python `mcp` SDK over a host-configured HTTPS endpoint. Each discovered tool gets a Rust-validated `ToolContract`; an authenticated reviewer must pin its three hashes before dispatch. The core writes encrypted pre-dispatch audit evidence and `DISPATCHING` before the SDK can send `tools/call`.
 
 ## Transport evidence table

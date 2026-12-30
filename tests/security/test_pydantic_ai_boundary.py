@@ -47,7 +47,8 @@ def test_direct_tool_added_to_guarded_agent_fails_setup(tmp_path: Path) -> None:
             return ModelResponse(parts=[ToolCallPart(tool_name="Charge", args={"amount": 1})])
 
         guarded = await GuardedAgent.create(
-            runtime, ["charge"], lambda: HostContext("alice", "agent", "tenant"),
+            runtime, ["charge"], lambda: HostContext("alice", "agent", "tenant",
+                                                     correlation_id="CANARY_CORRELATION_4481"),
             FunctionModel(model),
         )
 
@@ -88,7 +89,8 @@ def test_ambiguous_result_excludes_argument_and_error_canaries(
             )])
 
         guarded = await GuardedAgent.create(
-            runtime, ["charge"], lambda: HostContext("alice", "agent", "tenant"),
+            runtime, ["charge"], lambda: HostContext("alice", "agent", "tenant",
+                                                     correlation_id="CANARY_CORRELATION_4481"),
             FunctionModel(model),
         )
         assert (await guarded.run("go")).output == "done"
@@ -97,6 +99,9 @@ def test_ambiguous_result_excludes_argument_and_error_canaries(
         assert "effect_uncertain" in observed[0]
         assert canary not in observed[0]
         assert "CANARY_ERROR_4481" not in observed[0]
+        assert "CANARY_CORRELATION_4481" not in observed[0]
+        for private_field in ("outcome_certainty", "evidence", "audit_event_id", "error"):
+            assert private_field not in observed[0]
         connection = sqlite3.connect(tmp_path / "journal.sqlite")
         assert canary not in str(connection.execute("SELECT * FROM invocations").fetchall())
         audit = await runtime.drain_audit("tenant")

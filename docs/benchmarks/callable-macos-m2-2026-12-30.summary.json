@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "kind": "callable_summary",
+  "method": "nearest-rank",
+  "environment": {
+    "platform": "macOS-27.3-arm64-arm-64bit",
+    "machine": "arm64",
+    "python": "3.11.15",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "sqlite": "3.53.4",
+    "source_revision": "51d3456c3cebe568e950a6f2560907010345d047",
+    "source_dirty": true,
+    "extension_sha256": "7747533855f7094275c08578d07292bef21c359b8b5491337a0077b4c45023d9",
+    "mcp": "2.4.0",
+    "pydantic_ai_slim": "2.84.0"
+  },
+  "fixture": {
+    "arguments": {
+      "amount": 3
+    },
+    "effect": "increment by amount",
+    "fixture_sha256": "61edf153d280de65986a9451967b35df3739300ae66204c641250ac4ffc6c2da",
+    "manifest_sha256": "67fd24971ea1795d3d3b22dd2d076ccc028200e55e81c469d2ebef351fe3bbc5",
+    "storage": "separate local SQLite files for durable lanes"
+  },
+  "metrics": {
+    "python_reference": {
+      "samples": 100,
+      "p50_ns": 1041,
+      "p95_ns": 1208
+    },
+    "dataoad_sqlite": {
+      "samples": 100,
+      "p50_ns": 2227542,
+      "p95_ns": 2507084
+    },
+    "dispatchguard_callable": {
+      "samples": 100,
+      "p50_ns": 1219042,
+      "p95_ns": 1367833
+    }
+  },
+  "limitations": [
+    "Python reference has no durable journal, policy, or replay guard",
+    "Dataoad uses action receipts and its own safety model; feature parity is not claimed",
+    "This callable lane does not establish the PRD 15.3 local-check ceiling"
+  ]
+}

@@ -20,6 +20,7 @@ class HostContext:
     deadline: datetime | None = None
     intent_id: str | None = None
     session_id: str | None = None
+    correlation_id: str | None = None
 
 
 @dataclass(frozen=True)

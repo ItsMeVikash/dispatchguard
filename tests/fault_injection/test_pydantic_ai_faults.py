@@ -61,8 +61,9 @@ def test_locked_journal_issues_no_target_call(tmp_path: Path) -> None:
         try:
             assert locker.stdout is not None
             assert await asyncio.to_thread(locker.stdout.readline) == "locked\n"
-            with pytest.raises(JournalUnavailableError):
+            with pytest.raises(JournalUnavailableError) as error:
                 await guarded.run("go")
+            assert error.value.code == "JOURNAL_UNAVAILABLE"
         finally:
             await asyncio.to_thread(locker.terminate)
             await asyncio.to_thread(locker.wait, timeout=5)
@@ -105,8 +106,9 @@ def test_injected_dispatch_commit_failure_calls_no_target(
         )
         monkeypatch.setenv("DG_JOURNAL_FAIL_AT", "dispatch:before-commit")
         monkeypatch.setenv("DG_JOURNAL_FAIL_KIND", kind)
-        with pytest.raises(JournalUnavailableError):
+        with pytest.raises(JournalUnavailableError) as error:
             await guarded.run("go")
+        assert error.value.code == "JOURNAL_UNAVAILABLE"
         assert calls == 0
 
     asyncio.run(scenario())

@@ -1,0 +1,2170 @@
+{
+  "schema": 1,
+  "kind": "mcp_raw_samples",
+  "environment": {
+    "platform": "macOS-27.3-arm64-arm-64bit",
+    "machine": "arm64",
+    "python": "3.11.15",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "sqlite": "3.53.4",
+    "source_revision": "51d3456c3cebe568e950a6f2560907010345d047",
+    "source_dirty": true,
+    "extension_sha256": "8b30271023bcd364a7a2ed70f0f890b909bea604ed8bd05b4bf3d05fabd4d016",
+    "node": "v26.10.0",
+    "pnpm": "pnpm@10.34.9"
+  },
+  "manifest": {
+    "schema": 1,
+    "checked_on": "2026-12-30",
+    "comparators": {
+      "dataoad": {
+        "repository": "https://github.com/getdatoad/datoad",
+        "revision": "c259001214f42632f6a20ff0e21fa1f8bf1ab798",
+        "version": "0.1.0",
+        "license": "Apache-2.0",
+        "python": ">=3.11",
+        "role": "test-only local action baseline",
+        "source": "pyproject.toml, README.md, dataoad/action.py"
+      },
+      "mcphub": {
+        "repository": "https://github.com/samanhappy/mcphub",
+        "revision": "af22a7689b3f6e235a148a675d74d29e4eacc124",
+        "license": "Apache-2.0",
+        "node": ">=22.0.0",
+        "package_manager": "pnpm@10.34.9",
+        "role": "test-only loopback MCP gateway with bearer authentication",
+        "source": "package.json, docs/api-reference/mcp-http.mdx"
+      },
+      "mcp_python_sdk": {
+        "distribution": "mcp",
+        "version": "2.4.0",
+        "license": "MIT",
+        "role": "direct and DispatchGuard MCP transport lanes"
+      },
+      "pydantic_ai_slim": {
+        "distribution": "pydantic-ai-slim",
+        "version": "2.84.0",
+        "license": "MIT",
+        "role": "provider-free FunctionModel direct and guarded lanes"
+      }
+    }
+  },
+  "warmup": 10,
+  "samples_per_lane": 100,
+  "topology": {
+    "direct": "official SDK -> loopback fixture",
+    "guarded": "Runtime -> official SDK -> loopback fixture",
+    "mcphub": "official SDK -> MCPHub /mcp/fixture -> loopback fixture",
+    "mcphub_revision": "af22a7689b3f6e235a148a675d74d29e4eacc124",
+    "mcphub_auth": "disabled for bound loopback test only",
+    "mcphub_upstream_cidr": "127.0.0.1/32 explicit test allowlist"
+  },
+  "fixture": {
+    "arguments": {
+      "amount": 3
+    },
+    "fixture_sha256": "8647efdc269357413ee0e971e3c9c663dee01550c8f0421850ce355ca296f5a5"
+  },
+  "rows": [
+    {
+      "lane": "mcp_direct",
+      "index": 0,
+      "elapsed_ns": 1029167,
+      "target_calls": 31,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 0,
+      "elapsed_ns": 4123042,
+      "target_calls": 32,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 0,
+      "elapsed_ns": 2736042,
+      "target_calls": 33,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 1,
+      "elapsed_ns": 1069584,
+      "target_calls": 34,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 1,
+      "elapsed_ns": 4223375,
+      "target_calls": 35,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 1,
+      "elapsed_ns": 2728208,
+      "target_calls": 36,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 2,
+      "elapsed_ns": 1089166,
+      "target_calls": 37,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 2,
+      "elapsed_ns": 4175417,
+      "target_calls": 38,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 2,
+      "elapsed_ns": 2608416,
+      "target_calls": 39,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 3,
+      "elapsed_ns": 1033541,
+      "target_calls": 40,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 3,
+      "elapsed_ns": 4194959,
+      "target_calls": 41,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 3,
+      "elapsed_ns": 2629166,
+      "target_calls": 42,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 4,
+      "elapsed_ns": 1037750,
+      "target_calls": 43,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 4,
+      "elapsed_ns": 4078208,
+      "target_calls": 44,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 4,
+      "elapsed_ns": 2691792,
+      "target_calls": 45,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 5,
+      "elapsed_ns": 1131750,
+      "target_calls": 46,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 5,
+      "elapsed_ns": 4221417,
+      "target_calls": 47,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 5,
+      "elapsed_ns": 4273291,
+      "target_calls": 48,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 6,
+      "elapsed_ns": 1193708,
+      "target_calls": 49,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 6,
+      "elapsed_ns": 4261209,
+      "target_calls": 50,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 6,
+      "elapsed_ns": 2840292,
+      "target_calls": 51,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 7,
+      "elapsed_ns": 1127791,
+      "target_calls": 52,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 7,
+      "elapsed_ns": 4269250,
+      "target_calls": 53,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 7,
+      "elapsed_ns": 2574416,
+      "target_calls": 54,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 8,
+      "elapsed_ns": 1053375,
+      "target_calls": 55,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 8,
+      "elapsed_ns": 4192584,
+      "target_calls": 56,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 8,
+      "elapsed_ns": 2628458,
+      "target_calls": 57,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 9,
+      "elapsed_ns": 1018333,
+      "target_calls": 58,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 9,
+      "elapsed_ns": 4168500,
+      "target_calls": 59,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 9,
+      "elapsed_ns": 2532500,
+      "target_calls": 60,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 10,
+      "elapsed_ns": 1030125,
+      "target_calls": 61,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 10,
+      "elapsed_ns": 4142000,
+      "target_calls": 62,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 10,
+      "elapsed_ns": 2583542,
+      "target_calls": 63,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 11,
+      "elapsed_ns": 1079708,
+      "target_calls": 64,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 11,
+      "elapsed_ns": 4348791,
+      "target_calls": 65,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 11,
+      "elapsed_ns": 2419042,
+      "target_calls": 66,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 12,
+      "elapsed_ns": 1005625,
+      "target_calls": 67,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 12,
+      "elapsed_ns": 3989542,
+      "target_calls": 68,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 12,
+      "elapsed_ns": 2377125,
+      "target_calls": 69,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 13,
+      "elapsed_ns": 972292,
+      "target_calls": 70,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 13,
+      "elapsed_ns": 4180166,
+      "target_calls": 71,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 13,
+      "elapsed_ns": 2624625,
+      "target_calls": 72,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 14,
+      "elapsed_ns": 1097833,
+      "target_calls": 73,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 14,
+      "elapsed_ns": 4054667,
+      "target_calls": 74,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 14,
+      "elapsed_ns": 2639750,
+      "target_calls": 75,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 15,
+      "elapsed_ns": 1096792,
+      "target_calls": 76,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 15,
+      "elapsed_ns": 4270625,
+      "target_calls": 77,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 15,
+      "elapsed_ns": 2467500,
+      "target_calls": 78,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 16,
+      "elapsed_ns": 1032417,
+      "target_calls": 79,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 16,
+      "elapsed_ns": 4141083,
+      "target_calls": 80,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 16,
+      "elapsed_ns": 2487333,
+      "target_calls": 81,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 17,
+      "elapsed_ns": 1037875,
+      "target_calls": 82,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 17,
+      "elapsed_ns": 4211000,
+      "target_calls": 83,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 17,
+      "elapsed_ns": 2378083,
+      "target_calls": 84,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 18,
+      "elapsed_ns": 1023708,
+      "target_calls": 85,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 18,
+      "elapsed_ns": 4092167,
+      "target_calls": 86,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 18,
+      "elapsed_ns": 2326333,
+      "target_calls": 87,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 19,
+      "elapsed_ns": 1124875,
+      "target_calls": 88,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 19,
+      "elapsed_ns": 4209875,
+      "target_calls": 89,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 19,
+      "elapsed_ns": 2446542,
+      "target_calls": 90,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 20,
+      "elapsed_ns": 1014583,
+      "target_calls": 91,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 20,
+      "elapsed_ns": 4003208,
+      "target_calls": 92,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 20,
+      "elapsed_ns": 2414416,
+      "target_calls": 93,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 21,
+      "elapsed_ns": 1022500,
+      "target_calls": 94,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 21,
+      "elapsed_ns": 4123708,
+      "target_calls": 95,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 21,
+      "elapsed_ns": 2437667,
+      "target_calls": 96,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 22,
+      "elapsed_ns": 1038083,
+      "target_calls": 97,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 22,
+      "elapsed_ns": 4093917,
+      "target_calls": 98,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 22,
+      "elapsed_ns": 2514792,
+      "target_calls": 99,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 23,
+      "elapsed_ns": 1020875,
+      "target_calls": 100,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 23,
+      "elapsed_ns": 4224583,
+      "target_calls": 101,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 23,
+      "elapsed_ns": 2515167,
+      "target_calls": 102,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 24,
+      "elapsed_ns": 1042292,
+      "target_calls": 103,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 24,
+      "elapsed_ns": 4138292,
+      "target_calls": 104,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 24,
+      "elapsed_ns": 2384209,
+      "target_calls": 105,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 25,
+      "elapsed_ns": 1069416,
+      "target_calls": 106,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 25,
+      "elapsed_ns": 4173000,
+      "target_calls": 107,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 25,
+      "elapsed_ns": 2545500,
+      "target_calls": 108,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 26,
+      "elapsed_ns": 1021125,
+      "target_calls": 109,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 26,
+      "elapsed_ns": 4048959,
+      "target_calls": 110,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 26,
+      "elapsed_ns": 2350917,
+      "target_calls": 111,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 27,
+      "elapsed_ns": 985541,
+      "target_calls": 112,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 27,
+      "elapsed_ns": 4184917,
+      "target_calls": 113,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 27,
+      "elapsed_ns": 2510583,
+      "target_calls": 114,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 28,
+      "elapsed_ns": 1011083,
+      "target_calls": 115,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 28,
+      "elapsed_ns": 4061916,
+      "target_calls": 116,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 28,
+      "elapsed_ns": 2420458,
+      "target_calls": 117,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 29,
+      "elapsed_ns": 1003375,
+      "target_calls": 118,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 29,
+      "elapsed_ns": 4148125,
+      "target_calls": 119,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 29,
+      "elapsed_ns": 2287250,
+      "target_calls": 120,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 30,
+      "elapsed_ns": 998917,
+      "target_calls": 121,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 30,
+      "elapsed_ns": 4043584,
+      "target_calls": 122,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 30,
+      "elapsed_ns": 2402333,
+      "target_calls": 123,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 31,
+      "elapsed_ns": 1025417,
+      "target_calls": 124,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 31,
+      "elapsed_ns": 4206708,
+      "target_calls": 125,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 31,
+      "elapsed_ns": 2363208,
+      "target_calls": 126,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 32,
+      "elapsed_ns": 1064583,
+      "target_calls": 127,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 32,
+      "elapsed_ns": 4140375,
+      "target_calls": 128,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 32,
+      "elapsed_ns": 2435500,
+      "target_calls": 129,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 33,
+      "elapsed_ns": 995167,
+      "target_calls": 130,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 33,
+      "elapsed_ns": 4137875,
+      "target_calls": 131,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 33,
+      "elapsed_ns": 5017167,
+      "target_calls": 132,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 34,
+      "elapsed_ns": 1210875,
+      "target_calls": 133,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 34,
+      "elapsed_ns": 4269250,
+      "target_calls": 134,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 34,
+      "elapsed_ns": 2620084,
+      "target_calls": 135,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 35,
+      "elapsed_ns": 1063291,
+      "target_calls": 136,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 35,
+      "elapsed_ns": 4349542,
+      "target_calls": 137,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 35,
+      "elapsed_ns": 2385458,
+      "target_calls": 138,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 36,
+      "elapsed_ns": 1009625,
+      "target_calls": 139,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 36,
+      "elapsed_ns": 4141792,
+      "target_calls": 140,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 36,
+      "elapsed_ns": 2327750,
+      "target_calls": 141,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 37,
+      "elapsed_ns": 1071709,
+      "target_calls": 142,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 37,
+      "elapsed_ns": 4054375,
+      "target_calls": 143,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 37,
+      "elapsed_ns": 2360583,
+      "target_calls": 144,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 38,
+      "elapsed_ns": 974125,
+      "target_calls": 145,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 38,
+      "elapsed_ns": 3846792,
+      "target_calls": 146,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 38,
+      "elapsed_ns": 2289875,
+      "target_calls": 147,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 39,
+      "elapsed_ns": 1606625,
+      "target_calls": 148,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 39,
+      "elapsed_ns": 4709042,
+      "target_calls": 149,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 39,
+      "elapsed_ns": 2724084,
+      "target_calls": 150,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 40,
+      "elapsed_ns": 1032250,
+      "target_calls": 151,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 40,
+      "elapsed_ns": 4113875,
+      "target_calls": 152,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 40,
+      "elapsed_ns": 2356417,
+      "target_calls": 153,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 41,
+      "elapsed_ns": 1052167,
+      "target_calls": 154,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 41,
+      "elapsed_ns": 4105625,
+      "target_calls": 155,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 41,
+      "elapsed_ns": 2241500,
+      "target_calls": 156,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 42,
+      "elapsed_ns": 1010291,
+      "target_calls": 157,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 42,
+      "elapsed_ns": 3955541,
+      "target_calls": 158,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 42,
+      "elapsed_ns": 2351416,
+      "target_calls": 159,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 43,
+      "elapsed_ns": 1023500,
+      "target_calls": 160,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 43,
+      "elapsed_ns": 4139167,
+      "target_calls": 161,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 43,
+      "elapsed_ns": 2343084,
+      "target_calls": 162,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 44,
+      "elapsed_ns": 1017542,
+      "target_calls": 163,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 44,
+      "elapsed_ns": 4156958,
+      "target_calls": 164,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 44,
+      "elapsed_ns": 2368250,
+      "target_calls": 165,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 45,
+      "elapsed_ns": 984709,
+      "target_calls": 166,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 45,
+      "elapsed_ns": 4138500,
+      "target_calls": 167,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 45,
+      "elapsed_ns": 2283042,
+      "target_calls": 168,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 46,
+      "elapsed_ns": 990833,
+      "target_calls": 169,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 46,
+      "elapsed_ns": 4227834,
+      "target_calls": 170,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 46,
+      "elapsed_ns": 2582958,
+      "target_calls": 171,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 47,
+      "elapsed_ns": 1086708,
+      "target_calls": 172,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 47,
+      "elapsed_ns": 4225167,
+      "target_calls": 173,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 47,
+      "elapsed_ns": 3081875,
+      "target_calls": 174,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 48,
+      "elapsed_ns": 1163500,
+      "target_calls": 175,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 48,
+      "elapsed_ns": 4162000,
+      "target_calls": 176,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 48,
+      "elapsed_ns": 2280417,
+      "target_calls": 177,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 49,
+      "elapsed_ns": 1025500,
+      "target_calls": 178,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 49,
+      "elapsed_ns": 4328000,
+      "target_calls": 179,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 49,
+      "elapsed_ns": 2457375,
+      "target_calls": 180,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 50,
+      "elapsed_ns": 1040667,
+      "target_calls": 181,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 50,
+      "elapsed_ns": 4649916,
+      "target_calls": 182,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 50,
+      "elapsed_ns": 2408208,
+      "target_calls": 183,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 51,
+      "elapsed_ns": 1017000,
+      "target_calls": 184,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 51,
+      "elapsed_ns": 4106208,
+      "target_calls": 185,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 51,
+      "elapsed_ns": 2311333,
+      "target_calls": 186,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 52,
+      "elapsed_ns": 984708,
+      "target_calls": 187,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 52,
+      "elapsed_ns": 3931541,
+      "target_calls": 188,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 52,
+      "elapsed_ns": 2411833,
+      "target_calls": 189,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 53,
+      "elapsed_ns": 1061333,
+      "target_calls": 190,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 53,
+      "elapsed_ns": 4124875,
+      "target_calls": 191,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 53,
+      "elapsed_ns": 2577875,
+      "target_calls": 192,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 54,
+      "elapsed_ns": 1074959,
+      "target_calls": 193,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 54,
+      "elapsed_ns": 3954917,
+      "target_calls": 194,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 54,
+      "elapsed_ns": 2398584,
+      "target_calls": 195,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 55,
+      "elapsed_ns": 1020375,
+      "target_calls": 196,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 55,
+      "elapsed_ns": 4196584,
+      "target_calls": 197,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 55,
+      "elapsed_ns": 2310834,
+      "target_calls": 198,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 56,
+      "elapsed_ns": 995834,
+      "target_calls": 199,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 56,
+      "elapsed_ns": 3977834,
+      "target_calls": 200,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 56,
+      "elapsed_ns": 2317584,
+      "target_calls": 201,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 57,
+      "elapsed_ns": 1060167,
+      "target_calls": 202,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 57,
+      "elapsed_ns": 4139125,
+      "target_calls": 203,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 57,
+      "elapsed_ns": 2288625,
+      "target_calls": 204,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 58,
+      "elapsed_ns": 1062708,
+      "target_calls": 205,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 58,
+      "elapsed_ns": 4102167,
+      "target_calls": 206,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 58,
+      "elapsed_ns": 2344292,
+      "target_calls": 207,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 59,
+      "elapsed_ns": 998750,
+      "target_calls": 208,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 59,
+      "elapsed_ns": 4288292,
+      "target_calls": 209,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 59,
+      "elapsed_ns": 2252125,
+      "target_calls": 210,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 60,
+      "elapsed_ns": 1035583,
+      "target_calls": 211,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 60,
+      "elapsed_ns": 3911542,
+      "target_calls": 212,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 60,
+      "elapsed_ns": 2478000,
+      "target_calls": 213,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 61,
+      "elapsed_ns": 1059166,
+      "target_calls": 214,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 61,
+      "elapsed_ns": 4200625,
+      "target_calls": 215,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 61,
+      "elapsed_ns": 2455834,
+      "target_calls": 216,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 62,
+      "elapsed_ns": 1026458,
+      "target_calls": 217,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 62,
+      "elapsed_ns": 4060583,
+      "target_calls": 218,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 62,
+      "elapsed_ns": 2429042,
+      "target_calls": 219,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 63,
+      "elapsed_ns": 1002250,
+      "target_calls": 220,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 63,
+      "elapsed_ns": 4185083,
+      "target_calls": 221,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 63,
+      "elapsed_ns": 2171916,
+      "target_calls": 222,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 64,
+      "elapsed_ns": 1040167,
+      "target_calls": 223,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 64,
+      "elapsed_ns": 4018500,
+      "target_calls": 224,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 64,
+      "elapsed_ns": 2308708,
+      "target_calls": 225,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 65,
+      "elapsed_ns": 1040792,
+      "target_calls": 226,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 65,
+      "elapsed_ns": 4128500,
+      "target_calls": 227,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 65,
+      "elapsed_ns": 2254250,
+      "target_calls": 228,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 66,
+      "elapsed_ns": 1009125,
+      "target_calls": 229,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 66,
+      "elapsed_ns": 4004333,
+      "target_calls": 230,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 66,
+      "elapsed_ns": 2223667,
+      "target_calls": 231,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 67,
+      "elapsed_ns": 1037083,
+      "target_calls": 232,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 67,
+      "elapsed_ns": 4111584,
+      "target_calls": 233,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 67,
+      "elapsed_ns": 2216834,
+      "target_calls": 234,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 68,
+      "elapsed_ns": 1013375,
+      "target_calls": 235,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 68,
+      "elapsed_ns": 3938334,
+      "target_calls": 236,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 68,
+      "elapsed_ns": 2321542,
+      "target_calls": 237,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 69,
+      "elapsed_ns": 1164292,
+      "target_calls": 238,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 69,
+      "elapsed_ns": 4636417,
+      "target_calls": 239,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 69,
+      "elapsed_ns": 2584125,
+      "target_calls": 240,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 70,
+      "elapsed_ns": 1010917,
+      "target_calls": 241,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 70,
+      "elapsed_ns": 4064500,
+      "target_calls": 242,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 70,
+      "elapsed_ns": 2536959,
+      "target_calls": 243,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 71,
+      "elapsed_ns": 1044292,
+      "target_calls": 244,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 71,
+      "elapsed_ns": 4200750,
+      "target_calls": 245,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 71,
+      "elapsed_ns": 2303167,
+      "target_calls": 246,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 72,
+      "elapsed_ns": 1022750,
+      "target_calls": 247,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 72,
+      "elapsed_ns": 4011500,
+      "target_calls": 248,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 72,
+      "elapsed_ns": 2384791,
+      "target_calls": 249,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 73,
+      "elapsed_ns": 1029167,
+      "target_calls": 250,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 73,
+      "elapsed_ns": 4266625,
+      "target_calls": 251,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 73,
+      "elapsed_ns": 2329833,
+      "target_calls": 252,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 74,
+      "elapsed_ns": 980625,
+      "target_calls": 253,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 74,
+      "elapsed_ns": 4000625,
+      "target_calls": 254,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 74,
+      "elapsed_ns": 2386500,
+      "target_calls": 255,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 75,
+      "elapsed_ns": 1022625,
+      "target_calls": 256,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 75,
+      "elapsed_ns": 4140083,
+      "target_calls": 257,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 75,
+      "elapsed_ns": 2288667,
+      "target_calls": 258,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 76,
+      "elapsed_ns": 1037917,
+      "target_calls": 259,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 76,
+      "elapsed_ns": 3947250,
+      "target_calls": 260,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 76,
+      "elapsed_ns": 2144167,
+      "target_calls": 261,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 77,
+      "elapsed_ns": 963625,
+      "target_calls": 262,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 77,
+      "elapsed_ns": 4071750,
+      "target_calls": 263,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 77,
+      "elapsed_ns": 2239625,
+      "target_calls": 264,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 78,
+      "elapsed_ns": 1018500,
+      "target_calls": 265,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 78,
+      "elapsed_ns": 4167834,
+      "target_calls": 266,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 78,
+      "elapsed_ns": 2298667,
+      "target_calls": 267,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 79,
+      "elapsed_ns": 987250,
+      "target_calls": 268,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 79,
+      "elapsed_ns": 4173583,
+      "target_calls": 269,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 79,
+      "elapsed_ns": 2183167,
+      "target_calls": 270,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 80,
+      "elapsed_ns": 1018708,
+      "target_calls": 271,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 80,
+      "elapsed_ns": 4075667,
+      "target_calls": 272,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 80,
+      "elapsed_ns": 2205875,
+      "target_calls": 273,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 81,
+      "elapsed_ns": 1025292,
+      "target_calls": 274,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 81,
+      "elapsed_ns": 4219834,
+      "target_calls": 275,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 81,
+      "elapsed_ns": 2126000,
+      "target_calls": 276,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 82,
+      "elapsed_ns": 990666,
+      "target_calls": 277,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 82,
+      "elapsed_ns": 4007625,
+      "target_calls": 278,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 82,
+      "elapsed_ns": 2212416,
+      "target_calls": 279,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 83,
+      "elapsed_ns": 1020250,
+      "target_calls": 280,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 83,
+      "elapsed_ns": 4604333,
+      "target_calls": 281,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 83,
+      "elapsed_ns": 2707667,
+      "target_calls": 282,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 84,
+      "elapsed_ns": 1071584,
+      "target_calls": 283,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 84,
+      "elapsed_ns": 4405250,
+      "target_calls": 284,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 84,
+      "elapsed_ns": 3176375,
+      "target_calls": 285,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 85,
+      "elapsed_ns": 1069875,
+      "target_calls": 286,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 85,
+      "elapsed_ns": 4595584,
+      "target_calls": 287,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 85,
+      "elapsed_ns": 2721750,
+      "target_calls": 288,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 86,
+      "elapsed_ns": 1097208,
+      "target_calls": 289,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 86,
+      "elapsed_ns": 4096834,
+      "target_calls": 290,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 86,
+      "elapsed_ns": 2451166,
+      "target_calls": 291,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 87,
+      "elapsed_ns": 1070292,
+      "target_calls": 292,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 87,
+      "elapsed_ns": 4116417,
+      "target_calls": 293,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 87,
+      "elapsed_ns": 2251292,
+      "target_calls": 294,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 88,
+      "elapsed_ns": 1050458,
+      "target_calls": 295,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 88,
+      "elapsed_ns": 3999458,
+      "target_calls": 296,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 88,
+      "elapsed_ns": 2328375,
+      "target_calls": 297,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 89,
+      "elapsed_ns": 1092500,
+      "target_calls": 298,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 89,
+      "elapsed_ns": 4187458,
+      "target_calls": 299,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 89,
+      "elapsed_ns": 2393125,
+      "target_calls": 300,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 90,
+      "elapsed_ns": 1034458,
+      "target_calls": 301,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 90,
+      "elapsed_ns": 4128208,
+      "target_calls": 302,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 90,
+      "elapsed_ns": 2511750,
+      "target_calls": 303,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 91,
+      "elapsed_ns": 1119042,
+      "target_calls": 304,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 91,
+      "elapsed_ns": 4200833,
+      "target_calls": 305,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 91,
+      "elapsed_ns": 2344209,
+      "target_calls": 306,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 92,
+      "elapsed_ns": 1067709,
+      "target_calls": 307,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 92,
+      "elapsed_ns": 4012042,
+      "target_calls": 308,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 92,
+      "elapsed_ns": 2243250,
+      "target_calls": 309,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 93,
+      "elapsed_ns": 1001125,
+      "target_calls": 310,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 93,
+      "elapsed_ns": 4258167,
+      "target_calls": 311,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 93,
+      "elapsed_ns": 2216375,
+      "target_calls": 312,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 94,
+      "elapsed_ns": 1000375,
+      "target_calls": 313,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 94,
+      "elapsed_ns": 4032542,
+      "target_calls": 314,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 94,
+      "elapsed_ns": 2231875,
+      "target_calls": 315,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 95,
+      "elapsed_ns": 967334,
+      "target_calls": 316,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 95,
+      "elapsed_ns": 4081500,
+      "target_calls": 317,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 95,
+      "elapsed_ns": 2301459,
+      "target_calls": 318,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 96,
+      "elapsed_ns": 1010250,
+      "target_calls": 319,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 96,
+      "elapsed_ns": 3989459,
+      "target_calls": 320,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 96,
+      "elapsed_ns": 2181792,
+      "target_calls": 321,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 97,
+      "elapsed_ns": 971583,
+      "target_calls": 322,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 97,
+      "elapsed_ns": 4187166,
+      "target_calls": 323,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 97,
+      "elapsed_ns": 2261417,
+      "target_calls": 324,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 98,
+      "elapsed_ns": 1026709,
+      "target_calls": 325,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 98,
+      "elapsed_ns": 3993250,
+      "target_calls": 326,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 98,
+      "elapsed_ns": 2255584,
+      "target_calls": 327,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_direct",
+      "index": 99,
+      "elapsed_ns": 1072333,
+      "target_calls": 328,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcp_guarded",
+      "index": 99,
+      "elapsed_ns": 4170750,
+      "target_calls": 329,
+      "observation": "SUCCEEDED"
+    },
+    {
+      "lane": "mcphub_gateway",
+      "index": 99,
+      "elapsed_ns": 2234084,
+      "target_calls": 330,
+      "observation": "SUCCEEDED"
+    }
+  ]
+}

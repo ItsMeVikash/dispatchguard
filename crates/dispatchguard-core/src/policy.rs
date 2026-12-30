@@ -17,6 +17,7 @@ pub struct InvocationContext {
     pub metadata: Value,
     pub intent_id: Option<String>,
     pub session_id: Option<String>,
+    pub correlation_id: Option<String>,
 }
 
 pub const BUILTIN_POLICY_VERSION: &str = "allowlist-v1";
@@ -251,6 +252,7 @@ mod tests {
             metadata: serde_json::Value::Null,
             intent_id: None,
             session_id: None,
+            correlation_id: None,
         }
     }
 

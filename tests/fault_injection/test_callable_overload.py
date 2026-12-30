@@ -43,6 +43,9 @@ def test_tenfold_preflight_overload_is_bounded(tmp_path: Path) -> None:
         excess = await asyncio.gather(*(runtime.invoke("tool", {}, host) for _ in range(10)))
         assert all((item.state, item.reason_code) == ("FAILED_PRE_DISPATCH", "OVERLOADED")
                    for item in excess)
+        assert all(item.outcome_certainty == "CONFIRMED_NO_EFFECT" and
+                   item.error is not None and item.error.code == "OVERLOADED"
+                   for item in excess)
         assert calls == 0
         assert sqlite3.connect(tmp_path / "journal.sqlite").execute(
             "SELECT COUNT(*) FROM invocations").fetchone() == (0,)
@@ -103,6 +106,9 @@ def test_tenfold_callable_admission_overload_has_bounded_work(tmp_path: Path) ->
             ("FAILED_PRE_DISPATCH", "OVERLOADED")
             for item in excess
         )
+        assert all(item.outcome_certainty == "CONFIRMED_NO_EFFECT" and
+                   item.error is not None and item.error.code == "OVERLOADED"
+                   for item in excess)
         assert active == 1
         assert waiting == 0
         assert target_threads <= 1

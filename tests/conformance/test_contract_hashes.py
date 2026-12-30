@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
+from dispatchguard import HostContext
 
 from reference.contract_hashes import compute_contract_hashes
 
@@ -21,3 +22,12 @@ def test_accepted_contract_hash_vector(case: dict[str, object]) -> None:
 def test_rejected_contract_hash_vector(case: dict[str, object]) -> None:
     with pytest.raises(ValueError, match="invalid tool contract"):
         compute_contract_hashes(str(case["input"]).encode())
+
+
+def test_correlation_context_is_separate_from_reference_contract_hash_inputs() -> None:
+    host = HostContext("alice", "agent", "tenant", correlation_id="private-correlation")
+    assert host.correlation_id == "private-correlation"
+    base, reordered = VECTORS["accepted"][:2]
+    assert compute_contract_hashes(str(base["input"]).encode()) == (
+        compute_contract_hashes(str(reordered["input"]).encode())
+    )

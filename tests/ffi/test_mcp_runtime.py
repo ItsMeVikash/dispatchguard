@@ -494,6 +494,9 @@ def test_input_required_is_reported_without_sdk_followup(
         assert result.state == "FAILED_REPORTED"
         assert result.reason_code == ("UNSUPPORTED_INPUT_REQUEST" if response_kind == "input_required"
                                       else "TOOL_REPORTED_ERROR")
+        assert result.outcome_certainty == "REPORTED_FAILURE"
+        assert result.evidence == result.reason_code
+        assert result.error is not None and result.error.category == "RemoteToolError"
 
     asyncio.run(scenario())
     assert calls == [1]

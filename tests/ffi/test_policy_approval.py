@@ -7,7 +7,7 @@ from pathlib import Path
 from threading import Event
 
 import pytest
-from dispatchguard import HostContext, Runtime, ToolContract, _native
+from dispatchguard import HostContext, ResultError, Runtime, ToolContract, _native
 
 
 def runtime_at(tmp_path: Path, ttl: int = 300) -> Runtime:
@@ -33,12 +33,12 @@ def context(principal: str = "alice", tenant: str = "tenant") -> HostContext:
 
 def test_host_intent_and_session_reach_policy_but_model_arguments_do_not(tmp_path: Path) -> None:
     runtime = runtime_at(tmp_path)
-    observed: list[tuple[str | None, str | None]] = []
+    observed: list[tuple[str | None, str | None, str | None]] = []
     target_calls: list[int] = []
 
     def policy(host: HostContext, _tool: ToolContract, _args: dict[str, object],
                _metadata: object) -> str:
-        observed.append((host.intent_id, host.session_id))
+        observed.append((host.intent_id, host.session_id, host.correlation_id))
         return "ALLOW"
 
     def target(value: int) -> int:
@@ -48,12 +48,18 @@ def test_host_intent_and_session_reach_policy_but_model_arguments_do_not(tmp_pat
     runtime.register(contract(), target, allowed_principals={"alice"},
                      policy=policy, policy_version="intent-v1")
     trusted = HostContext("alice", "agent", "tenant", intent_id="intent-7",
-                          session_id="session-3")
+                          session_id="session-3", correlation_id="corr-9")
     result = asyncio.run(runtime.invoke("tool", {"value": 7}, trusted))
     assert result.state == "SUCCEEDED"
-    assert observed == [("intent-7", "session-3"), ("intent-7", "session-3")]
+    assert observed == [("intent-7", "session-3", "corr-9"),
+                        ("intent-7", "session-3", "corr-9")]
+    assert result.outcome_certainty == "CONFIRMED_SUCCESS"
+    assert result.error is None
+    assert result.audit_event_id == result.audit_event["event_id"]
     invalid = asyncio.run(runtime.invoke("tool", {"value": 8, "intent_id": "attacker"}, trusted))
     assert invalid.state == "REJECTED_INVALID"
+    assert invalid.outcome_certainty == "CONFIRMED_NO_EFFECT"
+    assert invalid.error == ResultError("InvalidInput", "INVALID_INVOCATION")
     assert target_calls == [7]
 
 
@@ -78,6 +84,7 @@ def test_bound_single_use_approval_and_replay(tmp_path: Path) -> None:
                      allowed_approvers={"tenant": {"ops"}})
     pending = asyncio.run(runtime.invoke("tool", {"value": 3}, context()))
     assert pending.state == "AWAITING_APPROVAL"
+    assert pending.outcome_certainty is None and pending.error is None
     assert pending.approval_request is not None
     assert pending.approval_request.policy_version == "policy-v1"
     with pytest.raises(FrozenInstanceError):
@@ -101,8 +108,10 @@ def test_bound_single_use_approval_and_replay(tmp_path: Path) -> None:
         pending.invocation_id, token, {"value": 3},
         HostContext("alice", "other-agent", "tenant", {"source": "trusted"})))
     assert cross_agent.state == "DENIED"
+    changed_correlation = HostContext("alice", "agent", "tenant", {"source": "trusted"},
+                                      correlation_id="changed")
     approved = asyncio.run(runtime.resume(pending.invocation_id, token,
-                                          {"value": 3}, context()))
+                                          {"value": 3}, changed_correlation))
     assert (approved.state, approved.value, approved.unknown) == ("SUCCEEDED", 4, False)
     replay = asyncio.run(runtime.resume(pending.invocation_id, token,
                                         {"value": 3}, context()))

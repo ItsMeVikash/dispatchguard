@@ -175,6 +175,7 @@ impl PolicyEvaluator for PythonPolicy {
             "metadata": context.metadata,
             "intent_id": context.intent_id,
             "session_id": context.session_id,
+            "correlation_id": context.correlation_id,
         })
         .to_string();
         let encoded_arguments = arguments.to_string();
@@ -575,6 +576,30 @@ impl NativeResult {
     #[getter]
     fn model_message(&self) -> Option<&'static str> {
         self.inner.model_message
+    }
+
+    #[getter]
+    fn outcome_certainty(&self) -> Option<&'static str> {
+        self.inner
+            .outcome_certainty
+            .map(|certainty| certainty.as_str())
+    }
+
+    #[getter]
+    fn evidence(&self) -> Option<&'static str> {
+        self.inner.evidence
+    }
+
+    #[getter]
+    fn error(&self) -> Option<(&'static str, Option<&'static str>)> {
+        self.inner
+            .error
+            .map(|error| (error.category.as_str(), error.code))
+    }
+
+    #[getter]
+    fn audit_event_id(&self) -> String {
+        self.inner.audit_event_id.to_string()
     }
 
     #[getter]
@@ -1104,6 +1129,7 @@ impl NativeRuntime {
                         metadata: serde_json::Value::Null,
                         intent_id: None,
                         session_id: None,
+                        correlation_id: None,
                     },
                     stop,
                 )
@@ -1134,6 +1160,7 @@ impl NativeRuntime {
                         metadata: serde_json::Value::Null,
                         intent_id: None,
                         session_id: None,
+                        correlation_id: None,
                     };
                     runtime
                         .reject_invalid(&tool_id, Some(&arguments), &context)
@@ -1161,6 +1188,7 @@ impl NativeRuntime {
                 metadata: serde_json::Value::Null,
                 intent_id: None,
                 session_id: None,
+                correlation_id: None,
             };
             runtime
                 .reject_invalid(&ToolId(tool_id), None, &context)
@@ -1197,6 +1225,7 @@ impl NativeRuntime {
                         metadata: serde_json::Value::Null,
                         intent_id: None,
                         session_id: None,
+                        correlation_id: None,
                     },
                 )
             }))
@@ -1249,6 +1278,7 @@ impl NativeRuntime {
                         metadata,
                         intent_id: None,
                         session_id: None,
+                        correlation_id: None,
                     },
                 )
             }))
@@ -1265,7 +1295,48 @@ impl NativeRuntime {
         outcome_to_py(py, decision)
     }
 
-    #[pyo3(signature = (tool_id, arguments, scope_key, principal_id, agent_id, tenant_id, metadata=None, intent_id=None, session_id=None))]
+    /// Read-only test-build timing path; never returns a permit.
+    #[cfg(feature = "benchmark-probe")]
+    #[pyo3(signature = (tool_id, arguments, scope_key, principal_id, agent_id, tenant_id))]
+    #[allow(clippy::too_many_arguments)]
+    fn benchmark_local_checks(
+        &self,
+        py: Python<'_>,
+        tool_id: String,
+        arguments: &Bound<'_, PyBytes>,
+        scope_key: String,
+        principal_id: String,
+        agent_id: String,
+        tenant_id: String,
+    ) -> PyResult<(u64, u64, u64, u64, u64)> {
+        let runtime = Arc::clone(&self.inner);
+        let arguments = arguments.as_bytes().to_vec();
+        let timings = catch_before(py, move || {
+            runtime.benchmark_local_checks(
+                &ToolId(tool_id),
+                &arguments,
+                &scope_key,
+                &InvocationContext {
+                    principal_id,
+                    agent_id,
+                    tenant_id: TenantId(tenant_id),
+                    metadata: serde_json::Value::Null,
+                    intent_id: None,
+                    session_id: None,
+                    correlation_id: None,
+                },
+            )
+        })?;
+        Ok((
+            timings.validation_ns,
+            timings.drift_ns,
+            timings.guard_ns,
+            timings.policy_ns,
+            timings.combined_ns,
+        ))
+    }
+
+    #[pyo3(signature = (tool_id, arguments, scope_key, principal_id, agent_id, tenant_id, metadata=None, intent_id=None, session_id=None, correlation_id=None))]
     #[allow(clippy::too_many_arguments)]
     fn preflight(
         &self,
@@ -1279,6 +1350,7 @@ impl NativeRuntime {
         metadata: Option<&Bound<'_, PyBytes>>,
         intent_id: Option<String>,
         session_id: Option<String>,
+        correlation_id: Option<String>,
     ) -> PyResult<Py<PyAny>> {
         let runtime = Arc::clone(&self.inner);
         let arguments = arguments.as_bytes().to_vec();
@@ -1297,13 +1369,14 @@ impl NativeRuntime {
                     metadata,
                     intent_id,
                     session_id,
+                    correlation_id,
                 },
             )
         })?;
         preflight_to_py(py, outcome)
     }
 
-    #[pyo3(signature = (invocation_id, token, arguments, scope_key, principal_id, agent_id, tenant_id, metadata=None, intent_id=None, session_id=None))]
+    #[pyo3(signature = (invocation_id, token, arguments, scope_key, principal_id, agent_id, tenant_id, metadata=None, intent_id=None, session_id=None, correlation_id=None))]
     #[allow(clippy::too_many_arguments)]
     fn preflight_resume(
         &self,
@@ -1318,6 +1391,7 @@ impl NativeRuntime {
         metadata: Option<&Bound<'_, PyBytes>>,
         intent_id: Option<String>,
         session_id: Option<String>,
+        correlation_id: Option<String>,
     ) -> PyResult<Py<PyAny>> {
         let runtime = Arc::clone(&self.inner);
         let arguments = arguments.as_bytes().to_vec();
@@ -1337,13 +1411,14 @@ impl NativeRuntime {
                     metadata,
                     intent_id,
                     session_id,
+                    correlation_id,
                 },
             )
         })?;
         preflight_to_py(py, outcome)
     }
 
-    #[pyo3(signature = (preflight, lease, arguments, scope_key, principal_id, agent_id, tenant_id, remaining_ms, metadata=None, token=None, intent_id=None, session_id=None))]
+    #[pyo3(signature = (preflight, lease, arguments, scope_key, principal_id, agent_id, tenant_id, remaining_ms, metadata=None, token=None, intent_id=None, session_id=None, correlation_id=None))]
     #[allow(clippy::too_many_arguments)]
     fn finish_preflight(
         &self,
@@ -1360,6 +1435,7 @@ impl NativeRuntime {
         token: Option<String>,
         intent_id: Option<String>,
         session_id: Option<String>,
+        correlation_id: Option<String>,
     ) -> PyResult<Py<PyAny>> {
         let runtime = Arc::clone(&self.inner);
         let preflight = Arc::clone(&preflight.inner);
@@ -1378,6 +1454,7 @@ impl NativeRuntime {
                     metadata,
                     intent_id,
                     session_id,
+                    correlation_id,
                 };
                 match token {
                     Some(token) => runtime.finish_resume(
@@ -1430,6 +1507,7 @@ impl NativeRuntime {
                     metadata: serde_json::Value::Null,
                     intent_id: None,
                     session_id: None,
+                    correlation_id: None,
                 },
             )
         })
@@ -1470,6 +1548,7 @@ impl NativeRuntime {
                         metadata,
                         intent_id: None,
                         session_id: None,
+                        correlation_id: None,
                     },
                 )
             }))
@@ -1565,7 +1644,7 @@ impl NativeRuntime {
         catch_before(py, move || runtime.mcp_delivery_key(&permit))
     }
 
-    #[pyo3(signature = (previous, arguments, scope_key, principal_id, agent_id, tenant_id, metadata=None, intent_id=None, session_id=None))]
+    #[pyo3(signature = (previous, arguments, scope_key, principal_id, agent_id, tenant_id, metadata=None, intent_id=None, session_id=None, correlation_id=None))]
     #[allow(clippy::too_many_arguments)]
     fn authorize_mcp_retry(
         &self,
@@ -1579,6 +1658,7 @@ impl NativeRuntime {
         metadata: Option<&Bound<'_, PyBytes>>,
         intent_id: Option<String>,
         session_id: Option<String>,
+        correlation_id: Option<String>,
     ) -> PyResult<NativePermit> {
         let runtime = Arc::clone(&self.inner);
         let previous = Arc::clone(&previous.inner);
@@ -1600,6 +1680,7 @@ impl NativeRuntime {
                         metadata,
                         intent_id,
                         session_id,
+                        correlation_id,
                     },
                 )
             }))
@@ -1642,6 +1723,7 @@ impl NativeRuntime {
                     metadata: serde_json::Value::Null,
                     intent_id: None,
                     session_id: None,
+                    correlation_id: None,
                 },
             )
         })
@@ -1746,6 +1828,25 @@ impl NativeRuntime {
     }
 }
 
+/// Test-only Python-to-Rust crossing measurement. It does not accept a runtime,
+/// invoke policy, acquire a permit, or authorize dispatch.
+#[cfg(feature = "benchmark-probe")]
+#[pyfunction]
+fn benchmark_ffi_roundtrip(value: u64) -> u64 {
+    value
+}
+
+/// Test-only contract fingerprint probe; it does not register a tool.
+#[cfg(feature = "benchmark-probe")]
+#[pyfunction]
+fn benchmark_contract_hashes(contract: &Bound<'_, PyBytes>) -> PyResult<(String, String, String)> {
+    let parsed = ToolContract::from_json(contract.as_bytes())
+        .map_err(|_| InvalidContractError::new_err("INVALID_CONTRACT"))?;
+    let hashes = dispatchguard_core::fingerprint::compute_contract_hashes(&parsed)
+        .map_err(|_| InvalidContractError::new_err("INVALID_CONTRACT"))?;
+    Ok(hashes_to_hex(hashes))
+}
+
 #[pymodule]
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     let py = m.py();
@@ -1772,5 +1873,9 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<NativePreflight>()?;
     m.add_class::<NativeLease>()?;
     m.add_class::<NativeResult>()?;
+    #[cfg(feature = "benchmark-probe")]
+    m.add_function(wrap_pyfunction!(benchmark_ffi_roundtrip, m)?)?;
+    #[cfg(feature = "benchmark-probe")]
+    m.add_function(wrap_pyfunction!(benchmark_contract_hashes, m)?)?;
     Ok(())
 }

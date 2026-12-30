@@ -17,7 +17,7 @@ use dispatchguard_core::policy::{
     InvocationContext, PolicyDecision, PolicyEvaluator, ToolRegistration,
 };
 use dispatchguard_core::runtime::{BeginOutcome, Runtime, RuntimeError};
-use dispatchguard_core::state::{ExecutionState, TenantId, ToolId};
+use dispatchguard_core::state::{ExecutionState, OutcomeCertainty, TenantId, ToolId};
 #[cfg(feature = "fault-injection")]
 use dispatchguard_core::state::{InvocationId, ResolutionOutcome, RetryDecision};
 #[cfg(feature = "fault-injection")]
@@ -45,6 +45,7 @@ fn context() -> InvocationContext {
         metadata: serde_json::Value::Null,
         intent_id: None,
         session_id: None,
+        correlation_id: None,
     }
 }
 
@@ -184,6 +185,17 @@ fn kill_at_journal_checkpoints_recovers_consistently() {
         );
         if step == "after-dispatch" || step == "after-approved-dispatch" {
             assert!(matches!(result, Err(RuntimeError::UnresolvedPriorAction)));
+            let state: String = rusqlite::Connection::open(&path)
+                .unwrap()
+                .query_row("SELECT state FROM invocations LIMIT 1", [], |row| {
+                    row.get(0)
+                })
+                .unwrap();
+            assert_eq!(state, ExecutionState::UnknownAfterDispatch.as_db_str());
+            assert_eq!(
+                OutcomeCertainty::for_state(ExecutionState::UnknownAfterDispatch),
+                Some(OutcomeCertainty::Unknown)
+            );
         } else {
             assert!(result.is_ok());
         }

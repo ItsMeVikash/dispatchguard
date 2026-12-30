@@ -100,6 +100,207 @@ pub enum ExecutionState {
     ResolvedAbandoned,
 }
 
+/// Host-facing certainty about execution, independent of an observed error.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OutcomeCertainty {
+    ConfirmedSuccess,
+    ConfirmedNoEffect,
+    ReportedFailure,
+    Unknown,
+}
+
+impl OutcomeCertainty {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ConfirmedSuccess => "CONFIRMED_SUCCESS",
+            Self::ConfirmedNoEffect => "CONFIRMED_NO_EFFECT",
+            Self::ReportedFailure => "REPORTED_FAILURE",
+            Self::Unknown => "UNKNOWN",
+        }
+    }
+
+    #[must_use]
+    pub fn for_state(state: ExecutionState) -> Option<Self> {
+        match state {
+            ExecutionState::Succeeded => Some(Self::ConfirmedSuccess),
+            ExecutionState::RejectedInvalid
+            | ExecutionState::Denied
+            | ExecutionState::ApprovalExpired
+            | ExecutionState::FailedPreDispatch
+            | ExecutionState::CancelledPreDispatch => Some(Self::ConfirmedNoEffect),
+            ExecutionState::FailedReported => Some(Self::ReportedFailure),
+            ExecutionState::UnknownAfterDispatch | ExecutionState::CancelledAfterDispatch => {
+                Some(Self::Unknown)
+            }
+            ExecutionState::Created
+            | ExecutionState::Validated
+            | ExecutionState::AwaitingApproval
+            | ExecutionState::Dispatching
+            | ExecutionState::ResolvedApplied
+            | ExecutionState::ResolvedNotApplied
+            | ExecutionState::ResolvedAbandoned => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResultErrorCategory {
+    InvalidInput,
+    LocalExecutionError,
+    Timeout,
+    TransportLost,
+    RemoteToolError,
+    OutputUnavailable,
+    InternalError,
+    Other,
+}
+
+impl ResultErrorCategory {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidInput => "InvalidInput",
+            Self::LocalExecutionError => "LocalExecutionError",
+            Self::Timeout => "Timeout",
+            Self::TransportLost => "TransportLost",
+            Self::RemoteToolError => "RemoteToolError",
+            Self::OutputUnavailable => "OutputUnavailable",
+            Self::InternalError => "InternalError",
+            Self::Other => "Other",
+        }
+    }
+}
+
+/// Safe, stable result metadata. The code comes only from core-owned literals.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ResultError {
+    pub category: ResultErrorCategory,
+    pub code: Option<&'static str>,
+}
+
+impl ResultError {
+    #[must_use]
+    pub fn classify(state: ExecutionState, code: Option<&'static str>) -> Option<Self> {
+        if matches!(
+            state,
+            ExecutionState::Created
+                | ExecutionState::Validated
+                | ExecutionState::Denied
+                | ExecutionState::AwaitingApproval
+                | ExecutionState::ApprovalExpired
+                | ExecutionState::Dispatching
+                | ExecutionState::Succeeded
+                | ExecutionState::CancelledPreDispatch
+                | ExecutionState::CancelledAfterDispatch
+                | ExecutionState::ResolvedApplied
+                | ExecutionState::ResolvedNotApplied
+                | ExecutionState::ResolvedAbandoned
+        ) {
+            return None;
+        }
+        let category = match code {
+            Some("INVALID_INVOCATION") => ResultErrorCategory::InvalidInput,
+            Some("DEADLINE_EXCEEDED" | "OUTPUT_NORMALIZATION_TIMEOUT") => {
+                ResultErrorCategory::Timeout
+            }
+            Some("TRANSPORT_UNKNOWN" | "PROVEN_LOCAL" | "WIRE_LIMIT_INCOMPLETE") => {
+                ResultErrorCategory::TransportLost
+            }
+            Some(
+                "TOOL_REPORTED_ERROR"
+                | "UNSUPPORTED_INPUT_REQUEST"
+                | "SERVER_REJECTED"
+                | "HTTP_5XX",
+            ) => ResultErrorCategory::RemoteToolError,
+            Some("OUTPUT_NOT_JSON" | "OUTPUT_TOO_LARGE") => ResultErrorCategory::OutputUnavailable,
+            Some("PANIC_CONTAINED" | "FINALIZATION_UNAVAILABLE") => {
+                ResultErrorCategory::InternalError
+            }
+            Some(_) => ResultErrorCategory::Other,
+            None => match state {
+                ExecutionState::FailedReported => ResultErrorCategory::LocalExecutionError,
+                ExecutionState::FailedPreDispatch | ExecutionState::UnknownAfterDispatch => {
+                    return None;
+                }
+                ExecutionState::RejectedInvalid => ResultErrorCategory::InvalidInput,
+                ExecutionState::Created
+                | ExecutionState::Validated
+                | ExecutionState::Denied
+                | ExecutionState::AwaitingApproval
+                | ExecutionState::ApprovalExpired
+                | ExecutionState::Dispatching
+                | ExecutionState::Succeeded
+                | ExecutionState::CancelledPreDispatch
+                | ExecutionState::CancelledAfterDispatch
+                | ExecutionState::ResolvedApplied
+                | ExecutionState::ResolvedNotApplied
+                | ExecutionState::ResolvedAbandoned => return None,
+            },
+        };
+        Some(Self { category, code })
+    }
+}
+
+#[cfg(test)]
+mod result_contract_tests {
+    use super::{ExecutionState, OutcomeCertainty, ResultError, ResultErrorCategory};
+
+    #[test]
+    fn certainty_is_exhaustive_and_independent_of_error() {
+        assert_eq!(
+            OutcomeCertainty::for_state(ExecutionState::Succeeded),
+            Some(OutcomeCertainty::ConfirmedSuccess)
+        );
+        assert_eq!(
+            OutcomeCertainty::for_state(ExecutionState::FailedReported),
+            Some(OutcomeCertainty::ReportedFailure)
+        );
+        assert_eq!(
+            OutcomeCertainty::for_state(ExecutionState::UnknownAfterDispatch),
+            Some(OutcomeCertainty::Unknown)
+        );
+        assert_eq!(
+            OutcomeCertainty::for_state(ExecutionState::CancelledAfterDispatch),
+            Some(OutcomeCertainty::Unknown)
+        );
+        assert_eq!(
+            OutcomeCertainty::for_state(ExecutionState::AwaitingApproval),
+            None
+        );
+        assert_eq!(
+            OutcomeCertainty::for_state(ExecutionState::RejectedInvalid),
+            Some(OutcomeCertainty::ConfirmedNoEffect)
+        );
+        assert_eq!(
+            ResultError::classify(ExecutionState::Denied, Some("UNRESOLVED_PRIOR_ACTION")),
+            None
+        );
+        assert_eq!(
+            ResultError::classify(
+                ExecutionState::UnknownAfterDispatch,
+                Some("DEADLINE_EXCEEDED")
+            )
+            .map(|error| error.category),
+            Some(ResultErrorCategory::Timeout)
+        );
+        assert_eq!(
+            ResultError::classify(ExecutionState::UnknownAfterDispatch, None),
+            None
+        );
+        assert_eq!(
+            ResultError::classify(ExecutionState::FailedReported, Some("TOOL_REPORTED_ERROR"))
+                .map(|error| error.category),
+            Some(ResultErrorCategory::RemoteToolError)
+        );
+        assert_eq!(
+            ResultError::classify(ExecutionState::FailedReported, Some("FUTURE_SAFE_CODE"))
+                .map(|error| error.category),
+            Some(ResultErrorCategory::Other)
+        );
+    }
+}
+
 #[derive(Debug, Error, Clone, Copy, PartialEq, Eq)]
 #[error("illegal execution state transition")]
 pub struct IllegalTransition;

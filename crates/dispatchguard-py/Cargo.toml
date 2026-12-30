@@ -11,6 +11,7 @@ crate-type = ["cdylib"]
 
 [features]
 fault-injection = ["dispatchguard-core/fault-injection"]
+benchmark-probe = ["dispatchguard-core/benchmark-probe"]
 
 [dependencies]
 dispatchguard-core = { path = "../dispatchguard-core" }

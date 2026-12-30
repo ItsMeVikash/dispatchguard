@@ -1,5 +1,7 @@
 # Pydantic AI guarded toolset (FR-015)
 
+The host-facing `InvocationResult` now includes core-owned certainty, evidence, redacted error, and a constructed audit event ID; see the [public result contract](../public-result-contract.md). The model-facing tool result still contains only its fixed bounded state, uncertainty, no-retry flag, safe message, and permitted value. The correlation ID stays in trusted host policy context and never becomes a model field.
+
 This opt-in adapter wraps a Pydantic AI agent with an explicit allowlist of registered DispatchGuard tool IDs. The host owns registration, trusted identity, approver authentication, model selection, and any UI. The wrapper accepts no direct Pydantic function tools, extra executable toolsets, executable output functions, run-level capabilities, or Pydantic per-tool timeout. The [three-platform wheel run for `67b722b`](https://github.com/ItsMeVikash/dispatchguard/actions/runs/52580835597) passed the optional framework suite and feature-gated panic wheel on Linux, macOS arm64, and Windows. External integration gates remain unevaluated.
 
 ## Install and create a guarded agent

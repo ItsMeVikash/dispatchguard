@@ -26,8 +26,8 @@ use crate::policy::{
 use crate::retry::{McpEvidence, classify_mcp};
 use crate::schema::{MAX_ARGUMENT_BYTES, MAX_JSON_DEPTH};
 use crate::state::{
-    Effect, ExecutionState, FailureSemantics, InvocationId, ResolutionOutcome, RetryDecision,
-    TenantId, ToolId,
+    Effect, ExecutionState, FailureSemantics, InvocationId, OutcomeCertainty, ResolutionOutcome,
+    ResultError, RetryDecision, TenantId, ToolId,
 };
 use crate::strict_json::parse_bounded_json;
 
@@ -207,6 +207,21 @@ pub struct ExecutionResult {
     pub effect_uncertain: bool,
     pub do_not_retry: bool,
     pub model_message: Option<&'static str>,
+    pub outcome_certainty: Option<OutcomeCertainty>,
+    pub evidence: Option<&'static str>,
+    pub error: Option<ResultError>,
+    pub audit_event_id: Uuid,
+}
+
+/// Read-only, test-build measurement. No permit or dispatch can result from it.
+#[cfg(feature = "benchmark-probe")]
+#[derive(Debug, Clone, Copy)]
+pub struct LocalCheckTimings {
+    pub validation_ns: u64,
+    pub drift_ns: u64,
+    pub guard_ns: u64,
+    pub policy_ns: u64,
+    pub combined_ns: u64,
 }
 
 /// Model-facing fields of an already registered contract; grants no dispatch authority.
@@ -369,6 +384,13 @@ fn current_unix_seconds() -> Result<u64, RuntimeError> {
 }
 
 fn validate_policy_metadata(context: &InvocationContext) -> Result<(), RuntimeError> {
+    if context
+        .correlation_id
+        .as_ref()
+        .is_some_and(|id| id.is_empty() || id.len() > 256 || id.chars().any(char::is_control))
+    {
+        return Err(RuntimeError::InvalidInvocation);
+    }
     let encoded =
         serde_json::to_vec(&context.metadata).map_err(|_| RuntimeError::InvalidInvocation)?;
     let parsed =
@@ -916,6 +938,94 @@ impl Runtime {
         }
     }
 
+    /// Test-build path through the same validation and read-only checks used
+    /// before dispatch. The durable journal check inside the dispatch commit
+    /// remains authoritative; this probe never acquires a lease or permit.
+    #[cfg(feature = "benchmark-probe")]
+    pub fn benchmark_local_checks(
+        &self,
+        tool_id: &ToolId,
+        arguments: &[u8],
+        scope_key: &str,
+        context: &InvocationContext,
+    ) -> Result<LocalCheckTimings, RuntimeError> {
+        fn nanos(start: Instant) -> u64 {
+            start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64
+        }
+
+        let combined_start = Instant::now();
+        let stage = Instant::now();
+        if self.journal_broken.load(Ordering::Acquire) {
+            return Err(RuntimeError::JournalBeforeDispatch);
+        }
+        if scope_key.is_empty() {
+            return Err(RuntimeError::InvalidInvocation);
+        }
+        validate_policy_metadata(context)?;
+        let parsed = self.validate_for_tool(tool_id, arguments)?;
+        let tool = self
+            .registry()?
+            .get(tool_id)
+            .cloned()
+            .ok_or(RuntimeError::InvalidInvocation)?;
+        let validation_ns = nanos(stage);
+
+        let stage = Instant::now();
+        if tool.contract.source_type() == SourceType::Mcp {
+            let expected = ContractPin {
+                hashes: tool.hashes,
+                contract_version: tool.contract.contract_version.clone(),
+            };
+            let observation = self
+                .mcp_observations
+                .read()
+                .map_err(|_| RuntimeError::Unavailable)?;
+            if observation
+                .get(&(context.tenant_id.clone(), tool_id.clone()))
+                .is_some_and(|observed| observed != &expected)
+            {
+                return Err(RuntimeError::Denied);
+            }
+            drop(observation);
+            let pin = self
+                .journal
+                .contract_pin(&context.tenant_id, tool_id)
+                .map_err(|_| RuntimeError::JournalBeforeDispatch)?;
+            if pin.as_ref() != Some(&expected) {
+                return Err(RuntimeError::Denied);
+            }
+        }
+        let drift_ns = nanos(stage);
+
+        let stage = Instant::now();
+        let scope_hmac = self.hmac(scope_key.as_bytes())?;
+        let _arguments_hmac = self.hmac(arguments)?;
+        if self
+            .journal
+            .has_unresolved(&context.tenant_id, tool_id, &scope_hmac)
+            .map_err(|_| RuntimeError::JournalBeforeDispatch)?
+        {
+            return Err(RuntimeError::UnresolvedPriorAction);
+        }
+        let guard_ns = nanos(stage);
+
+        let stage = Instant::now();
+        if !matches!(
+            evaluate_policy(Some(&tool), context, &parsed),
+            PolicyDecision::Allow
+        ) {
+            return Err(RuntimeError::Denied);
+        }
+        let policy_ns = nanos(stage);
+        Ok(LocalCheckTimings {
+            validation_ns,
+            drift_ns,
+            guard_ns,
+            policy_ns,
+            combined_ns: nanos(combined_start),
+        })
+    }
+
     pub fn contract_limits(
         &self,
         tool_id: &ToolId,
@@ -967,6 +1077,7 @@ impl Runtime {
             duration_ms: None,
             protocol_version: None,
         };
+        let audit_event_id = event.event_id;
         Ok(ExecutionResult {
             invocation_id,
             state,
@@ -981,6 +1092,10 @@ impl Runtime {
             effect_uncertain: false,
             do_not_retry: true,
             model_message: Some("This action did not complete."),
+            outcome_certainty: OutcomeCertainty::for_state(state),
+            evidence: None,
+            error: ResultError::classify(state, Some("INVALID_INVOCATION")),
+            audit_event_id,
         })
     }
 
@@ -1509,6 +1624,7 @@ impl Runtime {
             duration_ms: None,
             protocol_version: None,
         };
+        let audit_event_id = event.event_id;
         Ok(ExecutionResult {
             invocation_id,
             state,
@@ -1523,6 +1639,10 @@ impl Runtime {
             effect_uncertain: false,
             do_not_retry: true,
             model_message: model_metadata(state, false, false, retry, Some(reason)).2,
+            outcome_certainty: OutcomeCertainty::for_state(state),
+            evidence: None,
+            error: ResultError::classify(state, Some(reason)),
+            audit_event_id,
         })
     }
 
@@ -2402,15 +2522,17 @@ impl Runtime {
         {
             self.journal_broken.store(true, Ordering::Release);
             self.audit_degraded.store(true, Ordering::Release);
+            let audit_event = permit.audit_event(
+                ExecutionState::UnknownAfterDispatch,
+                Some(RetryDecision::DenyRetry),
+            );
+            let audit_event_id = audit_event.event_id;
             return Ok(ExecutionResult {
                 invocation_id: permit.invocation_id.clone(),
                 state: ExecutionState::UnknownAfterDispatch,
                 retry_decision: RetryDecision::DenyRetry,
                 unknown: true,
-                audit_event: permit.audit_event(
-                    ExecutionState::UnknownAfterDispatch,
-                    Some(RetryDecision::DenyRetry),
-                ),
+                audit_event,
                 unresolved_record_id: None,
                 reason_code: details.reason_code,
                 approval_request: None,
@@ -2426,6 +2548,15 @@ impl Runtime {
                     details.reason_code,
                 )
                 .2,
+                outcome_certainty: OutcomeCertainty::for_state(
+                    ExecutionState::UnknownAfterDispatch,
+                ),
+                evidence: None,
+                error: ResultError::classify(
+                    ExecutionState::UnknownAfterDispatch,
+                    details.reason_code,
+                ),
+                audit_event_id,
             });
         }
         let unresolved_record_id = if needs_guard {
@@ -2455,6 +2586,8 @@ impl Runtime {
         if stored.is_err() {
             self.audit_degraded.store(true, Ordering::Release);
         }
+        let audit_event_id = audit_event.event_id;
+        let evidence = audit_event.evidence;
         Ok(ExecutionResult {
             invocation_id: permit.invocation_id.clone(),
             state,
@@ -2483,6 +2616,10 @@ impl Runtime {
                 details.reason_code,
             )
             .2,
+            outcome_certainty: OutcomeCertainty::for_state(state),
+            evidence,
+            error: ResultError::classify(state, details.reason_code),
+            audit_event_id,
         })
     }
 
@@ -2629,6 +2766,10 @@ mod tests {
         assert!(result.effect_uncertain);
         assert!(result.do_not_retry);
         assert!(result.unresolved_record_id.is_none());
+        assert_eq!(
+            result.outcome_certainty,
+            Some(OutcomeCertainty::ReportedFailure)
+        );
         assert!(
             result
                 .model_message
@@ -2719,6 +2860,8 @@ mod tests {
             BeginOutcome::Permit(_) => panic!("approval required"),
         };
         assert_eq!(pending.state, ExecutionState::AwaitingApproval);
+        assert_eq!(pending.outcome_certainty, None);
+        assert_eq!(pending.error, None);
         assert!(pending.approval_request.is_some());
         let connection = Connection::open(&path).unwrap();
         let count: i64 = connection
@@ -2733,13 +2876,15 @@ mod tests {
         let token = runtime
             .issue_approval(&pending.invocation_id, &context("ops", "t1"))
             .unwrap();
+        let mut correlated = alice.clone();
+        correlated.correlation_id = Some("different-host-correlation".to_owned());
         let permit = match runtime
             .resume(
                 &pending.invocation_id,
                 &token,
                 br#"{"amount":1}"#,
                 "invoice-1",
-                &alice,
+                &correlated,
             )
             .unwrap()
         {
@@ -2878,6 +3023,7 @@ mod tests {
             metadata: serde_json::Value::Null,
             intent_id: None,
             session_id: None,
+            correlation_id: None,
         }
     }
 
@@ -2899,6 +3045,24 @@ mod tests {
             })
             .unwrap();
         runtime
+    }
+
+    #[test]
+    fn correlation_hint_is_bounded_before_policy_or_dispatch() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("journal.sqlite");
+        let runtime = open_runtime(&path);
+        let mut host = context("alice", "tenant");
+        host.correlation_id = Some("x".repeat(257));
+        assert!(matches!(
+            runtime.preflight(&ToolId("refund".to_owned()), br#"{}"#, "scope", &host),
+            Err(RuntimeError::InvalidInvocation)
+        ));
+        let count: i64 = Connection::open(path)
+            .unwrap()
+            .query_row("SELECT COUNT(*) FROM invocations", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(count, 0);
     }
 
     #[test]
@@ -2961,6 +3125,14 @@ mod tests {
         assert_eq!(result.state, ExecutionState::RejectedInvalid);
         assert_eq!(result.reason_code, Some("INVALID_INVOCATION"));
         assert!(!result.unknown);
+        assert_eq!(
+            result.outcome_certainty,
+            Some(OutcomeCertainty::ConfirmedNoEffect)
+        );
+        assert_eq!(
+            result.error.map(|error| error.category),
+            Some(crate::state::ResultErrorCategory::InvalidInput)
+        );
         let connection = Connection::open(path).unwrap();
         let count: i64 = connection
             .query_row("SELECT COUNT(*) FROM invocations", [], |row| row.get(0))
@@ -3016,6 +3188,8 @@ mod tests {
         assert!(result.unknown);
         assert!(result.effect_uncertain);
         assert!(result.do_not_retry);
+        assert_eq!(result.outcome_certainty, Some(OutcomeCertainty::Unknown));
+        assert_eq!(result.audit_event_id, result.audit_event.event_id);
         assert!(
             result
                 .model_message
@@ -3136,6 +3310,10 @@ mod tests {
         assert_eq!(result.retry_decision, RetryDecision::DenyRetry);
         assert!(result.effect_uncertain);
         assert!(result.do_not_retry);
+        assert_eq!(
+            result.outcome_certainty,
+            Some(OutcomeCertainty::ReportedFailure)
+        );
         assert!(matches!(
             runtime.begin(
                 &tool,
@@ -3479,6 +3657,12 @@ mod tests {
         assert_eq!(result.withheld_reason, Some("OUTPUT_TOO_LARGE"));
         assert!(result.audit_event.output_withheld);
         assert_eq!(result.audit_event.withheld_reason, Some("OUTPUT_TOO_LARGE"));
+        assert_eq!(
+            result.outcome_certainty,
+            Some(OutcomeCertainty::ConfirmedSuccess)
+        );
+        assert_eq!(result.error, None);
+        assert_eq!(result.audit_event_id, result.audit_event.event_id);
         assert_eq!(result.unresolved_record_id, None);
         assert!(!result.effect_uncertain);
     }

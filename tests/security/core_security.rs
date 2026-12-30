@@ -8,7 +8,7 @@ use dispatchguard_core::journal::sqlite::{ContractPin, SqliteJournal};
 use dispatchguard_core::policy::{InvocationContext, ToolRegistration};
 use dispatchguard_core::retry::McpEvidence;
 use dispatchguard_core::runtime::{Runtime, RuntimeError};
-use dispatchguard_core::state::{Effect, ExecutionState, TenantId, ToolId};
+use dispatchguard_core::state::{Effect, ExecutionState, OutcomeCertainty, TenantId, ToolId};
 use rusqlite::Connection;
 use uuid::Uuid;
 
@@ -34,6 +34,7 @@ fn context(principal: &str) -> InvocationContext {
         metadata: serde_json::Value::Null,
         intent_id: None,
         session_id: None,
+        correlation_id: None,
     }
 }
 
@@ -707,6 +708,8 @@ fn failed_final_write_reports_unknown_and_recovery_blocks_replay() {
     let result = active.finalize(&permit, ExecutionState::Succeeded).unwrap();
     assert_eq!(result.state, ExecutionState::UnknownAfterDispatch);
     assert!(result.unknown);
+    assert_eq!(result.outcome_certainty, Some(OutcomeCertainty::Unknown));
+    assert_eq!(result.audit_event_id, result.audit_event.event_id);
     assert_eq!(result.retry_decision.as_db_str(), "DENY_RETRY");
     locker.execute_batch("ROLLBACK").unwrap();
     drop(active);
@@ -720,4 +723,34 @@ fn failed_final_write_reports_unknown_and_recovery_blocks_replay() {
         ),
         Err(RuntimeError::UnresolvedPriorAction)
     ));
+}
+
+#[test]
+fn public_result_fields_cannot_weaken_unknown_effect_replay_guard() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("journal.sqlite");
+    let runtime = runtime(&path);
+    let tool = ToolId("tool".to_owned());
+    let permit = runtime
+        .begin(&tool, br#"{"amount":1}"#, "same-scope", &context("alice"))
+        .unwrap();
+    runtime.consume_permit(&permit).unwrap();
+    let result = runtime
+        .finalize(&permit, ExecutionState::FailedReported)
+        .unwrap();
+    assert_eq!(
+        result.outcome_certainty,
+        Some(OutcomeCertainty::ReportedFailure)
+    );
+    assert!(result.effect_uncertain && result.do_not_retry);
+    assert!(result.unresolved_record_id.is_some());
+    assert!(matches!(
+        runtime.begin(&tool, br#"{"amount":2}"#, "same-scope", &context("alice")),
+        Err(RuntimeError::UnresolvedPriorAction)
+    ));
+    let rows: i64 = Connection::open(&path)
+        .unwrap()
+        .query_row("SELECT COUNT(*) FROM invocations", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(rows, 1);
 }

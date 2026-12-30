@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "kind": "framework_summary",
+  "method": "nearest-rank",
+  "environment": {
+    "platform": "macOS-27.3-arm64-arm-64bit",
+    "machine": "arm64",
+    "python": "3.11.15",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "sqlite": "3.53.4",
+    "source_revision": "51d3456c3cebe568e950a6f2560907010345d047",
+    "source_dirty": true,
+    "extension_sha256": "7747533855f7094275c08578d07292bef21c359b8b5491337a0077b4c45023d9",
+    "pydantic_ai_slim": "2.84.0"
+  },
+  "fixture": {
+    "arguments": {
+      "amount": 3
+    },
+    "model": "fixed FunctionModel tool call then done",
+    "fixture_sha256": "61edf153d280de65986a9451967b35df3739300ae66204c641250ac4ffc6c2da"
+  },
+  "metrics": {
+    "pydantic_direct": {
+      "samples": 100,
+      "p50_ns": 4618708,
+      "p95_ns": 9129208
+    },
+    "pydantic_guarded": {
+      "samples": 100,
+      "p50_ns": 7556792,
+      "p95_ns": 15411625
+    }
+  },
+  "limitations": [
+    "Provider-free FunctionModel calls do not measure a real model or network",
+    "Direct Pydantic tool calls do not have DispatchGuard's policy, journal, or guard",
+    "This framework lane does not establish the PRD 15.3 local-check ceiling"
+  ]
+}

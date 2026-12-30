@@ -76,10 +76,13 @@ def test_core_result_metadata_preserves_unknown_and_reported_failure(tmp_path: P
         "UNKNOWN_AFTER_DISPATCH", True, True, True
     )
     assert unknown.unresolved_record_id is not None
+    assert unknown.outcome_certainty == "UNKNOWN"
+    assert unknown.audit_event_id == unknown.audit_event["event_id"]
     assert unknown.model_message is not None and "may have occurred" in unknown.model_message
     assert "CANARY_TARGET_ERROR" not in unknown.model_message
     blocked = asyncio.run(runtime.invoke("charge", {"amount": 2}, context))
     assert blocked.state == "DENIED" and blocked.do_not_retry
+    assert blocked.error is None and blocked.outcome_certainty == "CONFIRMED_NO_EFFECT"
     assert blocked.model_message == unknown.model_message
 
     atomic_path = tmp_path / "atomic"
@@ -96,6 +99,8 @@ def test_core_result_metadata_preserves_unknown_and_reported_failure(tmp_path: P
     )
     failure = asyncio.run(atomic_runtime.invoke("charge", {"amount": 2}, context))
     assert failure.state == "FAILED_REPORTED"
+    assert failure.outcome_certainty == "REPORTED_FAILURE"
+    assert failure.error is not None and failure.error.category == "LocalExecutionError"
     assert not failure.effect_uncertain
     assert failure.model_message == "The action reported a failure."
 

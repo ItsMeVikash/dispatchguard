@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "checked_on": "2026-12-30",
+  "comparators": {
+    "dataoad": {
+      "repository": "https://github.com/getdatoad/datoad",
+      "revision": "c259001214f42632f6a20ff0e21fa1f8bf1ab798",
+      "version": "0.1.0",
+      "license": "Apache-2.0",
+      "python": ">=3.11",
+      "role": "test-only local action baseline",
+      "source": "pyproject.toml, README.md, dataoad/action.py"
+    },
+    "mcphub": {
+      "repository": "https://github.com/samanhappy/mcphub",
+      "revision": "af22a7689b3f6e235a148a675d74d29e4eacc124",
+      "license": "Apache-2.0",
+      "node": ">=22.0.0",
+      "package_manager": "pnpm@10.34.9",
+      "role": "test-only loopback MCP gateway with bearer authentication",
+      "source": "package.json, docs/api-reference/mcp-http.mdx"
+    },
+    "mcp_python_sdk": {
+      "distribution": "mcp",
+      "version": "2.4.0",
+      "license": "MIT",
+      "role": "direct and DispatchGuard MCP transport lanes"
+    },
+    "pydantic_ai_slim": {
+      "distribution": "pydantic-ai-slim",
+      "version": "2.84.0",
+      "license": "MIT",
+      "role": "provider-free FunctionModel direct and guarded lanes"
+    }
+  }
+}
