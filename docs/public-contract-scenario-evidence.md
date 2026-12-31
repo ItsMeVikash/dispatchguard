@@ -76,4 +76,4 @@ This maps the delta scenarios in `public-contract-release-evidence` to local che
 | Threat model covers the new host result surface | [threat model](threat-model.md) |
 | Benchmark report does not complete release gates by itself | [readiness assessment](readiness-assessment.md), [validation record](validation.md) |
 | Public examples match implemented fields | [README](../README.md), [public result contract](public-result-contract.md), `tests/ffi/test_policy_approval.py` |
-| New wheel claim requires current evidence | [validation record](validation.md); current-source Linux/Windows run remains pending until authorized CI |
+| New wheel claim requires current evidence | [validation record](validation.md); the [three-platform wheel run](https://github.com/ItsMeVikash/dispatchguard/actions/runs/52762542194) passed for `e9d89bf` |

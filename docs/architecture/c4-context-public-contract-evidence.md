@@ -1,6 +1,6 @@
 # Public contract and benchmark evidence: system context
 
-This planning view accompanies [ADR-0020](../adr/0020-public-invocation-result-and-context-contract.md) and the [OpenSpec design](../../openspec/changes/public-contract-release-evidence/design.md). It describes the proposed host API and test-only evidence path; it does not claim release readiness.
+This view accompanies [ADR-0020](../adr/0020-public-invocation-result-and-context-contract.md) and the [archived OpenSpec design](../../openspec/changes/archive/2026-12-30-public-contract-release-evidence/design.md). It describes the implemented host API and test-only evidence path; it does not claim release readiness.
 
 ```mermaid
 C4Context

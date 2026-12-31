@@ -1,6 +1,6 @@
 # Public contract and benchmark evidence: containers
 
-This proposed boundary follows [ADR-0020](../adr/0020-public-invocation-result-and-context-contract.md) and the [OpenSpec design](../../openspec/changes/public-contract-release-evidence/design.md). Rust remains the source of execution certainty; benchmark helpers are test-only.
+This boundary follows [ADR-0020](../adr/0020-public-invocation-result-and-context-contract.md) and the [archived OpenSpec design](../../openspec/changes/archive/2026-12-30-public-contract-release-evidence/design.md). Rust remains the source of execution certainty; benchmark helpers are test-only.
 
 ```mermaid
 C4Container
