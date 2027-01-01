@@ -59,7 +59,7 @@ The project SHALL publish a scoped threat model and SHALL update user-facing API
 
 ### Requirement: Release quality and dependency checks block candidate promotion
 
-CI SHALL make Rust formatting, Clippy, workspace tests, `cargo deny`, `cargo audit`, Ruff, strict mypy, package metadata, license, SBOM, and release-artifact checks blocking on pull requests and `master`. Existing wheel, recovery, panic, fuzz, conformance, and security tests SHALL remain enforced. A missing advisory database or failed scan SHALL NOT be reported as a clean result.
+CI SHALL make Rust formatting, Clippy, workspace tests, `cargo deny`, `cargo audit`, Ruff, strict mypy, package license metadata, source SBOM generation and schema validation, and release-artifact checks blocking on pull requests and `master`. Every source-inventory package license SHALL receive a separate human review before candidate promotion; a missing review SHALL NOT cause otherwise valid development CI to fail, and it SHALL NOT permit release. Existing wheel, recovery, panic, fuzz, conformance, and security tests SHALL remain enforced. A missing advisory database or failed scan SHALL NOT be reported as a clean result.
 
 #### Scenario: All release quality checks pass
 - **WHEN** a current commit is evaluated for candidate promotion
@@ -68,6 +68,10 @@ CI SHALL make Rust formatting, Clippy, workspace tests, `cargo deny`, `cargo aud
 #### Scenario: Advisory database is unavailable
 - **WHEN** `cargo audit` cannot obtain an advisory database
 - **THEN** the security check fails or reports unavailable and the candidate is not promoted
+
+#### Scenario: Development inventory lacks human review
+- **WHEN** pull-request or `master` CI generates a complete, schema-valid source SPDX document without a human license review record
+- **THEN** the source-inventory check passes and retains the raw inventory, while candidate promotion remains blocked until every package is reviewed
 
 #### Scenario: Existing safety test regresses
 - **WHEN** a fault, conformance, security, recovery, fuzz, or panic test fails

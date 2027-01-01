@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from tests.benchmarks.check_wheel import check, check_sdist
+from tests.benchmarks.generate_source_sbom import apply_reviewed_licenses
 
 
 def _digest(path: Path) -> str:
@@ -27,7 +28,8 @@ def package_set_digest(document: dict[str, Any]) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
-def _document(path: Path, schema_tool: Path | None) -> dict[str, Any]:
+def validate_inventory(path: Path, schema_tool: Path | None = None) -> dict[str, Any]:
+    """Check machine-verifiable SPDX structure without asserting human review."""
     if schema_tool is not None:
         subprocess.run([str(schema_tool), "--infile", str(path)], check=True,
                        capture_output=True, text=True)
@@ -50,9 +52,12 @@ def _document(path: Path, schema_tool: Path | None) -> dict[str, Any]:
 
 
 def validate_source(source: Path, review: Path, schema_tool: Path | None = None) -> None:
-    document = _document(source, schema_tool)
+    document = validate_inventory(source, schema_tool)
     if not review.is_file():
         raise ValueError("complete source license review record is missing")
+    # CI retains the unreviewed scanner output; apply the separately reviewed
+    # declarations only while deciding whether this exact inventory may ship.
+    apply_reviewed_licenses(document, review)
     record: dict[str, Any] = json.loads(review.read_text())
     if record.get("schema") != 1 or record.get("package_set_sha256") != package_set_digest(document):
         raise ValueError("license review is not bound to this source package set")
@@ -87,7 +92,7 @@ def validate_shipped(artifact: Path, shipped: Path,
         check_sdist(artifact)
     else:
         raise ValueError("unsupported candidate artifact")
-    document = _document(shipped, schema_tool)
+    document = validate_inventory(shipped, schema_tool)
     comment = document.get("documentComment", "")
     if f"Artifact-specific shipped view for {artifact.name}; sha256:{_digest(artifact)}." not in comment:
         raise ValueError("shipped view does not match candidate digest")
@@ -106,12 +111,20 @@ def validate_shipped(artifact: Path, shipped: Path,
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
-    parser.add_argument("--review", type=Path, required=True)
+    parser.add_argument("--review", type=Path)
+    parser.add_argument("--inventory-only", action="store_true")
     parser.add_argument("--artifact", type=Path)
     parser.add_argument("--shipped", type=Path)
     parser.add_argument("--schema-tool", type=Path, required=True)
     args = parser.parse_args()
     try:
+        if args.inventory_only:
+            if args.review is not None or args.artifact is not None or args.shipped is not None:
+                parser.error("--inventory-only cannot be combined with release review options")
+            validate_inventory(args.source, args.schema_tool)
+            return
+        if args.review is None:
+            parser.error("release validation requires --review")
         validate_source(args.source, args.review, args.schema_tool)
         if (args.artifact is None) != (args.shipped is None):
             parser.error("--artifact and --shipped must be provided together")

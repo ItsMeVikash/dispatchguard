@@ -251,3 +251,13 @@ This record locks material choices for the `release-packaging-ci-controls` OpenS
 **Locked answer:** Require GitHub-verified signed annotated tags.
 
 **Drafting consequence:** The release gate reads the tag ref and annotated tag object through GitHub's Git API. It rejects a ref that points directly to a commit, a non-`valid` verification result, a missing signature, or an object target different from the tested commit. Update ADR-0021, the design/spec, release procedure, and deterministic gate tests. No tag creation or push is authorized by this answer.
+
+## Q26. Human license review gate timing
+
+**Question:** The `641a0b9` quality run generated and validated the complete source SPDX inventory but failed because the package-by-package review record is absent. Should pull-request and `master` CI keep SPDX generation and schema validation blocking while moving the human review of every package to release-candidate promotion?
+
+**Recommendation:** Yes. Retain the complete inventory and its blocking machine checks on every change; require the exact-inventory review of every source package, including benchmark-only transitives, before a candidate can be promoted. A missing review must never allow a release.
+
+**Locked answer:** Move human review gate to release promotion.
+
+**Drafting consequence:** Quality CI retains an unreviewed source SPDX artifact and passes only if generation and schema checks pass. The release tag path requires the reviewed record, overlays reviewed declarations on that exact raw inventory, and validates its package-set digest and per-package evidence before any publish job. Keep the complete review requirement from Q24 and PRD §17, distinguish development CI success from release readiness in docs, and test that an unreviewed source inventory can pass quality CI but cannot be promoted.

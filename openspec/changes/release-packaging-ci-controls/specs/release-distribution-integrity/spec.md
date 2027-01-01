@@ -38,6 +38,10 @@ The project SHALL generate valid SPDX 2.3 JSON for a complete source-tree depend
 - **WHEN** any source-inventory package, including a benchmark-only MCPHub transitive package, has an unreviewed dependency license or unresolved version
 - **THEN** the dependency review blocks the candidate and records the specific unresolved component without claiming a clean review
 
+#### Scenario: Raw CI inventory is reviewed only at promotion
+- **WHEN** release promotion selects a schema-valid source inventory retained by development CI and a separately reviewed license record
+- **THEN** it applies the reviewed declarations to that exact inventory and verifies the complete package-set digest and evidence before any publish job can run
+
 #### Scenario: License review belongs to an older inventory
 - **WHEN** a source-inventory package has a review entry but the canonical package-set digest, package identity, declared license, or evidence reference no longer matches
 - **THEN** candidate validation rejects that review until the changed inventory is reviewed again

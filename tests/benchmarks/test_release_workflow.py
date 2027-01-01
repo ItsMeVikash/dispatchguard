@@ -45,3 +45,21 @@ def test_publish_job_requires_evidence_and_review_environment() -> None:
     flags = json.loads((ROOT / "release/evidence-flags.json").read_text())
     assert flags["gate_c_passed"] is False
     assert flags["gate_e_passed"] is False
+
+
+def test_source_review_blocks_release_but_not_development_ci() -> None:
+    quality = _jobs("quality.yml")
+    source_steps = quality["source-inventory-check"]["steps"]
+    source_commands = "\n".join(step.get("run", "") for step in source_steps)
+    assert "generate_source_sbom" in source_commands
+    assert "--inventory-only" in source_commands
+    assert "--schema-tool" in source_commands
+    assert "--review" not in source_commands
+    release = _jobs("release-pypi.yml")
+    gate_commands = "\n".join(step.get("run", "")
+                              for step in release["release-evidence"]["steps"])
+    verify_commands = "\n".join(step.get("run", "")
+                                for step in release["verify-candidate"]["steps"])
+    assert "release_gate" in gate_commands
+    assert "validate_candidate_sbom" in verify_commands
+    assert "--review release/source-license-review.json" in verify_commands

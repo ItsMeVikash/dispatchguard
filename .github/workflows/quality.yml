@@ -61,7 +61,7 @@ jobs:
             exit 1
           fi
 
-  source-inventory-review:
+  source-inventory-check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -82,17 +82,11 @@ jobs:
           git -C "$RUNNER_TEMP/mcphub" checkout --detach af22a7689b3f6e235a148a675d74d29e4eacc124
       - name: Generate and check complete source SPDX schema
         run: |
-          python -m tests.benchmarks.generate_source_sbom --syft ./syft --dataoad "$RUNNER_TEMP/dataoad" --mcphub "$RUNNER_TEMP/mcphub" --output source-inventory.spdx.json --review release/source-license-review.json
-          pyspdxtools --infile source-inventory.spdx.json
+          python -m tests.benchmarks.generate_source_sbom --syft ./syft --dataoad "$RUNNER_TEMP/dataoad" --mcphub "$RUNNER_TEMP/mcphub" --output source-inventory.spdx.json
+          python -m tests.benchmarks.validate_candidate_sbom --source source-inventory.spdx.json --inventory-only --schema-tool "$(command -v pyspdxtools)"
       - name: Retain exact source inventory for review
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: source-inventory
           path: source-inventory.spdx.json
           if-no-files-found: error
-      - name: Gate every source package license
-        run: |
-          python -m tests.benchmarks.validate_candidate_sbom \
-            --source source-inventory.spdx.json \
-            --review release/source-license-review.json \
-            --schema-tool "$(command -v pyspdxtools)"

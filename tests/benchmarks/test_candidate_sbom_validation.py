@@ -13,6 +13,7 @@ import pytest
 
 from tests.benchmarks.validate_candidate_sbom import (
     package_set_digest,
+    validate_inventory,
     validate_shipped,
     validate_source,
 )
@@ -65,8 +66,38 @@ def test_source_review_covers_exact_inventory(tmp_path: Path) -> None:
     _write(source, timestamp_only)
     validate_source(source, review)
     _write(source, _document(_package(version="0.2.0")))
+    with pytest.raises(ValueError, match="identity changed"):
+        validate_source(source, review)
+
+
+def test_release_review_resolves_raw_ci_inventory(tmp_path: Path) -> None:
+    raw = _document(_package(license_name="NOASSERTION"))
+    reviewed = _document(_package(license_name="MIT"))
+    source, review = tmp_path / "source.json", tmp_path / "review.json"
+    _write(source, raw)
+    _write(review, {"schema": 1, "package_set_sha256": package_set_digest(reviewed),
+                    "reviewer": "fixture reviewer", "reviewed_at": "2027-01-01",
+                    "packages": {"SPDXRef-Package-1": {
+                        "name": "dispatchguard", "version": "0.1.0", "license": "MIT",
+                        "evidence": "https://example.org/reviewed-license"}}})
+    validate_source(source, review)
+    assert json.loads(source.read_text()) == raw
+    record = json.loads(review.read_text())
+    record["packages"]["SPDXRef-Package-1"]["license"] = "Apache-2.0"
+    _write(review, record)
     with pytest.raises(ValueError, match="not bound"):
         validate_source(source, review)
+
+
+def test_development_inventory_checks_structure_without_human_review(tmp_path: Path) -> None:
+    source = tmp_path / "source.json"
+    _write(source, _document(_package(license_name="NOASSERTION")))
+    validate_inventory(source)
+    with pytest.raises(ValueError, match="review record is missing"):
+        validate_source(source, tmp_path / "absent-review.json")
+    _write(source, _document(_package(license_name="NOASSERTION", version="")))
+    with pytest.raises(ValueError, match="unresolved package version"):
+        validate_inventory(source)
 
 
 @pytest.mark.parametrize("change,expected", [
