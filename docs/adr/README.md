@@ -22,3 +22,4 @@
 | [0018](0018-atomic-encrypted-audit-delivery.md) | Atomic encrypted audit evidence and bounded delivery | accepted | 2026-12-22 |
 | [0019](0019-pydantic-ai-guarded-tool-boundary.md) | Pydantic AI guarded tool boundary | accepted | 2026-12-28 |
 | [0020](0020-public-invocation-result-and-context-contract.md) | Public invocation result and context contract | accepted | 2026-12-30 |
+| [0021](0021-release-distribution-and-trusted-publishing-boundary.md) | Release distribution and trusted publishing boundary | accepted | 2026-12-31 |

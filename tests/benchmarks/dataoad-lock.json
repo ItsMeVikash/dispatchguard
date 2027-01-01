@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "name": "dataoad",
+  "version": "0.1.0",
+  "source": "https://github.com/getdatoad/datoad",
+  "revision": "c259001214f42632f6a20ff0e21fa1f8bf1ab798",
+  "pyproject_git_blob_sha1": "8307c5f65e6af845bfe9d0d872ea5250c5f14a7d",
+  "load_method": "verified git checkout imported directly for the comparator",
+  "runtime_dependencies": [],
+  "note": "The pinned pyproject.toml declares dependencies = []. Its dev extra and setuptools build backend are not installed or used by the direct-import benchmark lane."
+}

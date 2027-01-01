@@ -1,0 +1,114 @@
+name: release-pypi
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  release-evidence:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      quality_run_id: ${{ steps.gate.outputs.quality_run_id }}
+      wheels_run_id: ${{ steps.gate.outputs.wheels_run_id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Require protected stable tag, reviewed licenses, gate flags, and green commit
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m tests.benchmarks.release_gate \
+            --tag "$GITHUB_REF_NAME" \
+            --protected "$GITHUB_REF_PROTECTED" \
+            --sha "$GITHUB_SHA" \
+            --repository "$GITHUB_REPOSITORY"
+
+  verify-candidate:
+    needs: release-evidence
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Install SPDX validation tool
+        run: python -m pip install 'spdx-tools==0.8.5'
+      - name: Download and verify exact tested candidate set
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QUALITY_RUN_ID: ${{ needs.release-evidence.outputs.quality_run_id }}
+          WHEELS_RUN_ID: ${{ needs.release-evidence.outputs.wheels_run_id }}
+        run: |
+          mkdir -p dist sboms
+          gh run download "$QUALITY_RUN_ID" --repo "$GITHUB_REPOSITORY" --name source-inventory --dir release
+          signer="${GITHUB_REPOSITORY}/.github/workflows/wheels.yml"
+          for name in candidate-ubuntu-latest candidate-macos-15 candidate-windows-latest candidate-sdist; do
+            gh run download "$WHEELS_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$name" --dir dist
+            gh run download "$WHEELS_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "sbom-$name" --dir "sboms/$name"
+          done
+          test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 4
+          for name in candidate-ubuntu-latest candidate-macos-15 candidate-windows-latest candidate-sdist; do
+            if [[ "$name" == candidate-sdist ]]; then
+              artifact=$(find dist -maxdepth 1 -name '*.tar.gz')
+            elif [[ "$name" == candidate-ubuntu-latest ]]; then
+              artifact=$(find dist -maxdepth 1 -name '*manylinux*x86_64.whl')
+            elif [[ "$name" == candidate-macos-15 ]]; then
+              artifact=$(find dist -maxdepth 1 -name '*macosx*arm64.whl')
+            else
+              artifact=$(find dist -maxdepth 1 -name '*win_amd64.whl')
+            fi
+            test -n "$artifact"
+            sbom="sboms/$name/shipped.spdx.json"
+            python -m tests.benchmarks.validate_candidate_sbom \
+              --source release/source-inventory.spdx.json \
+              --review release/source-license-review.json \
+              --artifact "$artifact" --shipped "$sbom" \
+              --schema-tool "$(command -v pyspdxtools)"
+            gh attestation verify "$artifact" -R "$GITHUB_REPOSITORY" --signer-workflow "$signer" --source-digest "$GITHUB_SHA"
+            gh attestation verify "$artifact" -R "$GITHUB_REPOSITORY" --signer-workflow "$signer" --source-digest "$GITHUB_SHA" --predicate-type https://spdx.dev/Document/v2.3
+            gh attestation verify "$sbom" -R "$GITHUB_REPOSITORY" --signer-workflow "$signer" --source-digest "$GITHUB_SHA"
+          done
+          (cd dist && sha256sum * > SHA256SUMS)
+      - name: Retain verified distribution set
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verified-release-candidate
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: verify-candidate
+    if: vars.PUBLISH_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: verified-release-candidate
+          path: dist
+      - name: Verify transferred distribution digests
+        shell: bash
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS)
+          rm dist/SHA256SUMS
+      - name: Publish with PyPI trusted identity after environment review
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086

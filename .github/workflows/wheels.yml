@@ -4,8 +4,11 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
-  wheel:
+  wheel-build:
     strategy:
       fail-fast: false
       matrix:
@@ -23,20 +26,61 @@ jobs:
         with:
           python-version: '3.11'
       - uses: dtolnay/rust-toolchain@stable
-      - name: Test Rust workspace
-        run: cargo test --workspace
-      - name: Verify journal kill/recovery smoke
-        run: cargo test -p dispatchguard-core --features fault-injection --test kill_recovery
-      - name: Build wheel
+      - name: Test Rust workspace and journal recovery
+        run: |
+          cargo test --workspace
+          cargo test -p dispatchguard-core --features fault-injection --test kill_recovery
+      - name: Build ordinary wheel
         uses: PyO3/maturin-action@v1
         with:
           command: build
           args: --release --out dist
           target: ${{ matrix.target }}
           manylinux: auto
-      - name: Check release wheel contents
+      - name: Check ordinary wheel contents
         shell: bash
         run: python tests/benchmarks/check_wheel.py dist/*.whl
+      - name: Retain ordinary candidate wheel
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: candidate-${{ matrix.os }}
+          path: dist/*.whl
+          if-no-files-found: error
+      - name: Build test-only panic-injection wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          command: build
+          args: --release --features fault-injection --out dist-fault
+          target: ${{ matrix.target }}
+          manylinux: auto
+      - name: Retain test-only panic wheel separately
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: fault-${{ matrix.os }}
+          path: dist-fault/*.whl
+          if-no-files-found: error
+
+  wheel-test:
+    needs: wheel-build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15, windows-latest]
+        python-version: ['3.11', '3.12', '3.13', '3.14', '3.15']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: candidate-${{ matrix.os }}
+          path: dist
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: fault-${{ matrix.os }}
+          path: dist-fault
       - name: Clean install and full Python suite with minimum and latest MCP SDK
         shell: bash
         run: |
@@ -55,26 +99,16 @@ jobs:
       - name: Isolated optional Pydantic AI compatibility suite
         shell: bash
         run: |
-          for framework in 2.84.0; do
-            test_env="wheel-test-pydantic-${framework}"
-            python -m venv "$test_env"
-            if [[ "$RUNNER_OS" == "Windows" ]]; then
-              test_python="$test_env/Scripts/python"
-            else
-              test_python="$test_env/bin/python"
-            fi
-            "$test_python" -m pip install pytest rfc8785==0.1.4 'mcp==2.4.0' "pydantic-ai-slim==${framework}"
-            "$test_python" -m pip install dist/*.whl
-            PYDANTIC_AI_NO_BANNER=1 PYDANTIC_AI_NO_VERSION_CHECK=1 "$test_python" -m pytest tests -q
-          done
-      - name: Build test-only panic-injection wheel
-        uses: PyO3/maturin-action@v1
-        with:
-          command: build
-          args: --release --features fault-injection --out dist-fault
-          target: ${{ matrix.target }}
-          manylinux: auto
-      - name: Verify panic containment in isolated install
+          python -m venv wheel-test-pydantic
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            test_python=wheel-test-pydantic/Scripts/python
+          else
+            test_python=wheel-test-pydantic/bin/python
+          fi
+          "$test_python" -m pip install pytest rfc8785==0.1.4 'mcp==2.4.0' 'pydantic-ai-slim==2.84.0'
+          "$test_python" -m pip install dist/*.whl
+          PYDANTIC_AI_NO_BANNER=1 PYDANTIC_AI_NO_VERSION_CHECK=1 "$test_python" -m pytest tests -q
+      - name: Verify panic containment in isolated test artifact
         shell: bash
         run: |
           python -m venv wheel-test-fault
@@ -87,3 +121,97 @@ jobs:
           "$test_python" -m pip install dist-fault/*.whl
           "$test_python" -c "from dispatchguard import _native; assert hasattr(_native.NativeRuntime, 'inject_panic_before')"
           PYDANTIC_AI_NO_BANNER=1 PYDANTIC_AI_NO_VERSION_CHECK=1 "$test_python" -m pytest tests/ffi/test_panic_injection.py tests/ffi/test_pydantic_panic_boundary.py tests/fault_injection/test_pydantic_ai_faults.py tests/conformance/test_pydantic_ai_approval.py -q
+
+  sdist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build source candidate
+        run: |
+          python -m pip install 'maturin==1.16.0'
+          maturin sdist --out dist
+          python tests/benchmarks/check_wheel.py dist/*.tar.gz
+      - name: Retain source candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: candidate-sdist
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  candidate-attestation:
+    needs: [wheel-test, sdist]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    strategy:
+      fail-fast: false
+      matrix:
+        candidate: [candidate-ubuntu-latest, candidate-macos-15, candidate-windows-latest, candidate-sdist]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ${{ matrix.candidate }}
+          path: candidate
+      - name: Install reviewed SPDX tooling
+        shell: bash
+        run: |
+          python -m pip install 'spdx-tools==0.8.5'
+          curl -fsSL https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_linux_amd64.tar.gz -o syft.tar.gz
+          echo '8bf6b1b9f1cd0b9eaca595f8f4b45f5d2815850a5b0f78d31fac0023772d24e8  syft.tar.gz' | sha256sum -c -
+          tar -xzf syft.tar.gz syft
+      - name: Build and inspect exact shipped view
+        shell: bash
+        run: |
+          candidate_file=$(find candidate -maxdepth 1 -type f | head -n 1)
+          test -n "$candidate_file"
+          test "$(find candidate -maxdepth 1 -type f | wc -l)" -eq 1
+          python -m tests.benchmarks.generate_shipped_sbom --syft ./syft --artifact "$candidate_file" --output shipped.spdx.json
+          pyspdxtools --infile shipped.spdx.json
+          CANDIDATE_FILE="$candidate_file" python - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          candidate = Path(os.environ['CANDIDATE_FILE'])
+          comment = json.loads(Path('shipped.spdx.json').read_text())['documentComment']
+          digest = hashlib.sha256(candidate.read_bytes()).hexdigest()
+          assert f'Artifact-specific shipped view for {candidate.name}; sha256:{digest}.' in comment
+          PY
+      - name: Attest candidate provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: candidate/*
+      - name: Attest candidate SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: candidate/*
+          sbom-path: shipped.spdx.json
+      - name: Attest shipped-view identity
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: shipped.spdx.json
+      - name: Verify exact signed digests and source commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          candidate_file=$(find candidate -maxdepth 1 -type f | head -n 1)
+          signer="${GITHUB_REPOSITORY}/.github/workflows/wheels.yml"
+          gh attestation verify "$candidate_file" -R "$GITHUB_REPOSITORY" --signer-workflow "$signer" --source-digest "$GITHUB_SHA"
+          gh attestation verify "$candidate_file" -R "$GITHUB_REPOSITORY" --signer-workflow "$signer" --source-digest "$GITHUB_SHA" --predicate-type https://spdx.dev/Document/v2.3
+          gh attestation verify shipped.spdx.json -R "$GITHUB_REPOSITORY" --signer-workflow "$signer" --source-digest "$GITHUB_SHA"
+      - name: Retain attested shipped view
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sbom-${{ matrix.candidate }}
+          path: shipped.spdx.json
+          if-no-files-found: error

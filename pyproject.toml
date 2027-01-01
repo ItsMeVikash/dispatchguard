@@ -7,6 +7,24 @@ name = "dispatchguard"
 version = "0.1.0"
 description = "Execution safety boundary for AI agent tool calls"
 requires-python = ">=3.11"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Vikash Kumar" }]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Rust",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+
+[project.urls]
+Homepage = "https://github.com/ItsMeVikash/dispatchguard"
+Repository = "https://github.com/ItsMeVikash/dispatchguard"
+Documentation = "https://github.com/ItsMeVikash/dispatchguard/tree/master/docs"
+Issues = "https://github.com/ItsMeVikash/dispatchguard/issues"
 
 [project.optional-dependencies]
 mcp = ["mcp>=2.0.0,<2.5"]

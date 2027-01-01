@@ -32,3 +32,5 @@ The core derives a provider delivery key from trusted intent or session context 
 The finite wire cap measures the HTTP tool response stream; the separate model-output cap measures complete compact JSON. If the wire cap stops an incomplete response, certainty remains unknown. If a complete successful response exceeds the model cap, the result remains `SUCCEEDED` with its value withheld.
 
 This document is an implementation record, not a production-readiness claim. The archived OpenSpec task record and [validation record](../validation.md) give the cross-platform and conformance evidence.
+
+The release-packaging change configures both official SDK versions, `mcp==2.0.0` and `mcp==2.4.0`, in normal CPython 3.11–3.15 clean-install cells on the three wheel OS targets. The expanded cells have not yet passed for the updated binary. The bounded optional dependency range and the transport evidence table above remain unchanged; a future pin adjustment requires renewed transport, fault, security, and conformance evidence.
