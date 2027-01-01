@@ -24,6 +24,11 @@ def _metadata_valid(raw: bytes) -> None:
         raise ValueError("candidate lacks LICENSE metadata")
 
 
+def _license_matches(raw: bytes) -> bool:
+    # Windows checkouts may use CRLF; only that line-ending change is allowed.
+    return raw.replace(b"\r\n", b"\n") == Path("LICENSE").read_bytes().replace(b"\r\n", b"\n")
+
+
 def check(wheel: Path) -> None:
     with ZipFile(wheel) as archive:
         names = archive.namelist()
@@ -32,7 +37,7 @@ def check(wheel: Path) -> None:
         if len(metadata_files) != 1 or len(license_files) != 1:
             raise ValueError("candidate wheel lacks unique metadata or license file")
         _metadata_valid(archive.read(metadata_files[0]))
-        if archive.read(license_files[0]) != Path("LICENSE").read_bytes():
+        if not _license_matches(archive.read(license_files[0])):
             raise ValueError("candidate wheel license differs from source")
         native_modules = [name for name in names if name.endswith((".so", ".pyd"))]
         markers = [marker.decode() for name in native_modules
@@ -54,7 +59,7 @@ def check_sdist(sdist: Path) -> None:
         if metadata_member is None or license_member is None:
             raise ValueError("candidate sdist metadata cannot be read")
         _metadata_valid(metadata_member.read())
-        if license_member.read() != Path("LICENSE").read_bytes():
+        if not _license_matches(license_member.read()):
             raise ValueError("candidate sdist license differs from source")
     leaking = [name for name in names if any(fragment in name for fragment in FORBIDDEN)]
     if leaking:

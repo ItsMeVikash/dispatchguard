@@ -14,11 +14,12 @@ METADATA = b"Name: dispatchguard\nLicense-Expression: Apache-2.0\nLicense-File: 
 
 
 def _wheel(path: Path, *, metadata: bytes = METADATA,
-           extra_name: str | None = None, native: bytes = b"") -> None:
+           extra_name: str | None = None, native: bytes = b"",
+           license_text: bytes | None = None) -> None:
     with ZipFile(path, "w") as archive:
         archive.writestr("dispatchguard-0.1.0.dist-info/METADATA", metadata)
         archive.writestr("dispatchguard-0.1.0.dist-info/licenses/LICENSE",
-                         Path("LICENSE").read_bytes())
+                         license_text if license_text is not None else Path("LICENSE").read_bytes())
         if extra_name is not None:
             archive.writestr(extra_name, b"fixture")
         if native:
@@ -29,6 +30,17 @@ def test_wheel_rejects_missing_license_metadata(tmp_path: Path) -> None:
     wheel = tmp_path / "candidate.whl"
     _wheel(wheel, metadata=b"Name: dispatchguard\n")
     with pytest.raises(ValueError, match="SPDX metadata"):
+        check(wheel)
+
+
+def test_wheel_accepts_only_line_ending_change_in_license(tmp_path: Path) -> None:
+    source = Path("LICENSE").read_bytes()
+    crlf = source.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+    wheel = tmp_path / "candidate.whl"
+    _wheel(wheel, license_text=crlf)
+    check(wheel)
+    _wheel(wheel, license_text=crlf.replace(b"Apache License", b"Changed License", 1))
+    with pytest.raises(ValueError, match="license differs"):
         check(wheel)
 
 
