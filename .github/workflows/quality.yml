@@ -20,7 +20,7 @@ jobs:
         with:
           components: rustfmt, clippy
       - name: Install reviewed quality tools
-        run: python -m pip install 'ruff==0.17.7' 'mypy==2.5.0' 'maturin==1.16.0' 'pytest==9.2.0' 'PyYAML==6.0.5'
+        run: python -m pip install 'ruff==0.17.7' 'mypy==2.5.0' 'maturin==1.16.0' 'pytest==9.2.0' 'PyYAML==6.0.5' 'mcp==2.4.0' 'pydantic-ai-slim==2.84.0'
       - name: Check Rust formatting and lint
         run: |
           cargo fmt --all -- --check

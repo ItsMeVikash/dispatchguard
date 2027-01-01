@@ -56,6 +56,7 @@ def _sha256(path: Path) -> str:
 
 def generate(syft: Path, dataoad: Path, mcphub: Path, output: Path,
              review: Path | None = None) -> None:
+    syft = syft.resolve(strict=True)
     if "Version:       1.58.0" not in _run(str(syft), "version"):
         raise ValueError("Syft release differs from reviewed version 1.58.0")
     _verified_checkout(dataoad, COMPARATORS["comparators"]["dataoad"]["revision"])

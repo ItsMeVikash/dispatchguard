@@ -43,6 +43,7 @@ def _extract(artifact: Path, destination: Path) -> None:
 
 
 def generate(syft: Path, artifact: Path, output: Path) -> None:
+    syft = syft.resolve(strict=True)
     if "Version:       1.58.0" not in subprocess.run(
         [str(syft), "version"], check=True, capture_output=True, text=True
     ).stdout:
