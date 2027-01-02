@@ -21,7 +21,7 @@ Before enabling publication, the repository owner must configure and independent
 3. A PyPI pending trusted publisher for owner `ItsMeVikash`, repository `dispatchguard`, workflow `release-pypi.yml`, environment `pypi`, and the intended project name. Verify the exact identity in PyPI settings. No API token belongs in the workflow.
 4. The repository variable `PUBLISH_ENABLED=true` only after the controls above and all release evidence are reviewed. Its default absence keeps the publish job skipped.
 
-The current local GitHub CLI credential cannot read account configuration, and the available connector does not expose environment protection or PyPI settings. These settings are **unverified**. A workflow's `environment: pypi` line alone does not prove that reviewers are required.
+On 2027-01-02, owner-provided PyPI settings showed pending project `dispatchguard` bound to `ItsMeVikash/dispatchguard`, workflow `release-pypi.yml`, and environment `pypi`. Owner-provided GitHub settings, confirmed after refresh, showed the `pypi` environment with required reviewer `ItsMeVikash`, administrator bypass disabled, and a selected `v*` deployment-tag rule. Self-review is allowed. This verifies the external publisher identity and environment settings, not the separate protected-tag ruleset or a signed-tag release run. The pending PyPI entry has not created or reserved the project; no upload has occurred.
 
 ## Gate C/E reviewer decision
 

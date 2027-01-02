@@ -6,7 +6,7 @@
 
 ## Context
 
-PRD §§12.2 and 17 require signed tags, a license and dependency review, SBOM, tested distributions, and trusted publishing. DispatchGuard has green execution-path wheel tests but lacks those release controls; Gates C and E remain unevaluated. The owner locked the release choices in the [OpenSpec decision record](../../openspec/changes/release-packaging-ci-controls/grill-qa.md). Release automation must not turn a declared gate flag or a successful build into an unsupported production claim.
+PRD §§12.2 and 17 require signed tags, a license and dependency review, SBOM, tested distributions, and trusted publishing. DispatchGuard has green execution-path wheel tests but lacks those release controls; Gates C and E remain unevaluated. The owner locked the release choices in the [OpenSpec decision record](../../openspec/changes/archive/2027-01-02-release-packaging-ci-controls/grill-qa.md). Release automation must not turn a declared gate flag or a successful build into an unsupported production claim.
 
 ## Decision
 

@@ -1,6 +1,6 @@
 ## Context
 
-The [proposal](proposal.md) addresses FR-022 and [PRD §§17, 19](../../../docs/PRD.md). Today `pyproject.toml` has minimal metadata, there is no `LICENSE` or SBOM, and the wheel/fault workflows do not enforce every local quality and dependency check. The existing `abi3-py311` wheel matrix covers Python 3.11 on Linux x86_64, macOS arm64, and Windows x86_64. [The decision record](grill-qa.md) fixes the license, full Python 3.11–3.15 matrix, inventory breadth, publication guard, and no-upload boundary. The [project context](../../project.md), [ADR-0007](../../../docs/adr/0007-python-and-rust-version-policy.md), [ADR-0008](../../../docs/adr/0008-first-wheel-matrix.md), and future ADR-0021 govern the release boundary.
+The [proposal](proposal.md) addresses FR-022 and [PRD §§17, 19](../../../../docs/PRD.md). Today `pyproject.toml` has minimal metadata, there is no `LICENSE` or SBOM, and the wheel/fault workflows do not enforce every local quality and dependency check. The existing `abi3-py311` wheel matrix covers Python 3.11 on Linux x86_64, macOS arm64, and Windows x86_64. [The decision record](grill-qa.md) fixes the license, full Python 3.11–3.15 matrix, inventory breadth, publication guard, and no-upload boundary. The [project context](../../../project.md), [ADR-0007](../../../../docs/adr/0007-python-and-rust-version-policy.md), [ADR-0008](../../../../docs/adr/0008-first-wheel-matrix.md), and future ADR-0021 govern the release boundary.
 
 ## Goals / Non-Goals
 
